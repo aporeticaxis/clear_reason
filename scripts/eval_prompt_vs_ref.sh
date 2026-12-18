@@ -49,6 +49,8 @@ REF_VERSION="v3_2026"
 VERSION_ID=""
 VERSION_NAME=""
 KNOWLEDGE_FILES=""
+NAME_EXPLICIT=0
+KNOWLEDGE_EXPLICIT=0
 CORPUS=""
 TYPE_FILTER=""
 CONFIG_PATH="config.json"
@@ -75,18 +77,18 @@ shift
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --ref)            REF_VERSION="${2:-}"; shift 2 ;;
-    --id)             VERSION_ID="${2:-}"; shift 2 ;;
-    --name)           VERSION_NAME="${2:-}"; shift 2 ;;
-    --knowledge)      KNOWLEDGE_FILES="${2:-}"; shift 2 ;;
+    --ref)             REF_VERSION="${2:-}"; shift 2 ;;
+    --id)              VERSION_ID="${2:-}"; shift 2 ;;
+    --name)            VERSION_NAME="${2:-}"; NAME_EXPLICIT=1; shift 2 ;;
+    --knowledge)       KNOWLEDGE_FILES="${2:-}"; KNOWLEDGE_EXPLICIT=1; shift 2 ;;
     --update-existing) UPDATE_EXISTING=1; shift ;;
-    --corpus)         CORPUS="${2:-}"; shift 2 ;;
-    --type-filter)    TYPE_FILTER="${2:-}"; shift 2 ;;
-    --config)         CONFIG_PATH="${2:-}"; shift 2 ;;
-    --dry-run)        DRY_RUN=1; shift ;;
-    --run-id)         RUN_ID="${2:-}"; shift 2 ;;
-    -h|--help)        usage; exit 0 ;;
-    *)                echo "Unknown argument: $1" >&2; usage; exit 2 ;;
+    --corpus)          CORPUS="${2:-}"; shift 2 ;;
+    --type-filter)     TYPE_FILTER="${2:-}"; shift 2 ;;
+    --config)          CONFIG_PATH="${2:-}"; shift 2 ;;
+    --dry-run)         DRY_RUN=1; shift ;;
+    --run-id)          RUN_ID="${2:-}"; shift 2 ;;
+    -h|--help)         usage; exit 0 ;;
+    *)                 echo "Unknown argument: $1" >&2; usage; exit 2 ;;
   esac
 done
 
@@ -101,13 +103,29 @@ if [[ ! -f "${CONFIG_PATH}" ]]; then
   exit 1
 fi
 
-if [[ ! -f "${VERSIONS_FILE}" ]]; then
-  echo "Error: Versions file not found: ${VERSIONS_FILE}" >&2
+if ! command -v python3 &>/dev/null; then
+  echo "Error: python3 not found." >&2
   exit 1
 fi
 
-if ! command -v python3 &>/dev/null; then
-  echo "Error: python3 not found." >&2
+VERSIONS_FILE="$(python3 - "${CONFIG_PATH}" <<'PY'
+import json
+import pathlib
+import sys
+
+config_path = pathlib.Path(sys.argv[1])
+with config_path.open("r", encoding="utf-8") as handle:
+    payload = json.load(handle)
+collect_cfg = payload.get("collect", {})
+if isinstance(collect_cfg, dict) and collect_cfg.get("prompt_versions"):
+    print(collect_cfg["prompt_versions"])
+else:
+    print("prompt_versions.json")
+PY
+)"
+
+if [[ ! -f "${VERSIONS_FILE}" ]]; then
+  echo "Error: Versions file not found: ${VERSIONS_FILE}" >&2
   exit 1
 fi
 
@@ -142,6 +160,12 @@ if [[ -z "${VERSION_ID}" ]]; then
   exit 1
 fi
 
+if [[ "${VERSION_ID}" == "${REF_VERSION}" ]]; then
+  echo "Error: Version ID '${VERSION_ID}' cannot be the same as reference '${REF_VERSION}'." >&2
+  echo "Pass --id <new_id> or --ref <other_ref>." >&2
+  exit 2
+fi
+
 if [[ -z "${VERSION_NAME}" ]]; then
   VERSION_NAME="${BASENAME}"
 fi
@@ -152,6 +176,7 @@ fi
 
 RUN_DIR="runs/${RUN_ID}"
 RESPONSES_FILE="${RUN_DIR}/formalizations.jsonl"
+PROGRESS_FILE="${RUN_DIR}/progress.json"
 
 if [[ -e "${RUN_DIR}" ]]; then
   echo "Error: Run directory already exists: ${RUN_DIR}" >&2
@@ -205,8 +230,17 @@ echo "  Reference:  ${REF_VERSION}"
 echo "  Run ID:     ${RUN_ID}"
 echo ""
 
+VERSIONS_RUN_FILE="${VERSIONS_FILE}"
+TEMP_VERSIONS_FILE=""
+if [[ "${DRY_RUN}" -eq 1 ]]; then
+  TEMP_VERSIONS_FILE="$(mktemp "${TMPDIR:-/tmp}/prompt_versions.XXXXXX.json")"
+  trap 'rm -f "${TEMP_VERSIONS_FILE:-}"' EXIT
+  cp "${VERSIONS_FILE}" "${TEMP_VERSIONS_FILE}"
+  VERSIONS_RUN_FILE="${TEMP_VERSIONS_FILE}"
+fi
+
 # --- Step 1: Register/update prompt version ---
-if ! python3 - "${VERSIONS_FILE}" "${VERSION_ID}" "${VERSION_NAME}" "${PROMPT_FILE}" "${KNOWLEDGE_FILES}" "${UPDATE_EXISTING}" <<'PY'
+if ! python3 - "${VERSIONS_RUN_FILE}" "${VERSION_ID}" "${VERSION_NAME}" "${PROMPT_FILE}" "${KNOWLEDGE_FILES}" "${UPDATE_EXISTING}" "${NAME_EXPLICIT}" "${KNOWLEDGE_EXPLICIT}" <<'PY'
 import json
 import pathlib
 import sys
@@ -217,6 +251,8 @@ version_name = sys.argv[3]
 prompt_file = sys.argv[4]
 knowledge_csv = sys.argv[5]
 update_existing = sys.argv[6] == "1"
+name_explicit = sys.argv[7] == "1"
+knowledge_explicit = sys.argv[8] == "1"
 
 knowledge_files = [item.strip() for item in knowledge_csv.split(",") if item.strip()]
 
@@ -254,10 +290,22 @@ existing_prompt = str(existing.get("system_prompt_file") or "")
 existing_name = str(existing.get("name") or "")
 existing_knowledge = [str(item) for item in (existing.get("knowledge_files") or [])]
 
+prompt_matches = (
+    bool(existing_prompt)
+    and pathlib.Path(existing_prompt) == pathlib.Path(prompt_file)
+)
+
+if prompt_matches and not name_explicit and not knowledge_explicit:
+    print(f"Version '{version_id}' already registered; reusing existing configuration.")
+    raise SystemExit(0)
+
+effective_name = version_name if name_explicit else (existing_name or version_name)
+effective_knowledge = knowledge_files if knowledge_explicit else existing_knowledge
+
 if (
-    existing_prompt == prompt_file
-    and existing_name == version_name
-    and existing_knowledge == knowledge_files
+    prompt_matches
+    and existing_name == effective_name
+    and existing_knowledge == effective_knowledge
 ):
     print(f"Version '{version_id}' already registered with matching configuration.")
     raise SystemExit(0)
@@ -267,15 +315,15 @@ if not update_existing:
     print(f"  Existing prompt:     {existing_prompt}", file=sys.stderr)
     print(f"  Requested prompt:    {prompt_file}", file=sys.stderr)
     print(f"  Existing name:       {existing_name}", file=sys.stderr)
-    print(f"  Requested name:      {version_name}", file=sys.stderr)
+    print(f"  Requested name:      {effective_name}", file=sys.stderr)
     print(f"  Existing knowledge:  {existing_knowledge}", file=sys.stderr)
-    print(f"  Requested knowledge: {knowledge_files}", file=sys.stderr)
+    print(f"  Requested knowledge: {effective_knowledge}", file=sys.stderr)
     print("Re-run with --update-existing to modify this entry, or pick a new --id.", file=sys.stderr)
     raise SystemExit(3)
 
-existing["name"] = version_name
+existing["name"] = effective_name
 existing["system_prompt_file"] = prompt_file
-existing["knowledge_files"] = knowledge_files
+existing["knowledge_files"] = effective_knowledge
 if not existing.get("type"):
     existing["type"] = "version"
 
@@ -294,9 +342,11 @@ echo "==> Phase 1/5: Collect"
 collect_cmd=(
   python3 scripts/clear_reason_eval.py collect
   --config "${CONFIG_PATH}"
+  --versions "${VERSIONS_RUN_FILE}"
   --output-dir runs
   --run-id "${RUN_ID}"
   --version-filter "${REF_VERSION},${VERSION_ID}"
+  --progress-file "${PROGRESS_FILE}"
 )
 if [[ -n "${TYPE_FILTER}" ]]; then
   collect_cmd+=(--type-filter "${TYPE_FILTER}")
@@ -316,6 +366,7 @@ grade_cmd=(
   python3 scripts/clear_reason_eval.py grade
   --config "${CONFIG_PATH}"
   --responses-file "${RESPONSES_FILE}"
+  --progress-file "${PROGRESS_FILE}"
 )
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   grade_cmd+=(--dry-run)
@@ -330,6 +381,7 @@ compare_cmd=(
   --config "${CONFIG_PATH}"
   --responses-file "${RESPONSES_FILE}"
   --pair "${REF_VERSION},${VERSION_ID}"
+  --progress-file "${PROGRESS_FILE}"
 )
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   compare_cmd+=(--dry-run)
@@ -341,7 +393,8 @@ echo ""
 echo "==> Phase 4/5: Aggregate"
 python3 scripts/clear_reason_eval.py aggregate \
   --config "${CONFIG_PATH}" \
-  --run-dir "${RUN_DIR}"
+  --run-dir "${RUN_DIR}" \
+  --progress-file "${PROGRESS_FILE}"
 
 # --- Step 6: Stratify ---
 echo ""
@@ -353,5 +406,6 @@ python3 scripts/stratify_run.py \
 echo ""
 echo "=== Evaluation complete ==="
 echo "  Run dir:    ${RUN_DIR}"
+echo "  Progress:   ${PROGRESS_FILE}"
 echo "  Aggregate:  ${RUN_DIR}/aggregate/aggregate_summary.json"
 echo "  Stratified: ${RUN_DIR}/stratified/stratified_summary.json"

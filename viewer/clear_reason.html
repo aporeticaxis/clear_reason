@@ -1696,6 +1696,7 @@
     function pct(n) { return (n * 100).toFixed(1) + "%"; }
     function toDomId(value) { return String(value).replace(/[^A-Za-z0-9_-]+/g, "_"); }
     function pairKeyFor(versionA, versionB) { return `${versionA}::${versionB}`; }
+    function formalizationKeyFor(versionId, textId, runIndex) { return `${versionId}::${textId}::run${runIndex}`; }
     function pairMatch(item, versionA, versionB) {
       return (
         (item.version_a === versionA && item.version_b === versionB) ||
@@ -2765,14 +2766,25 @@
         for (const row of formalizationsData) {
           const versionId = String(row.version_id || "");
           const textId = String(row.text_id || "");
-          const key = pairKeyFor(versionId, textId);
           if (!versionId || !textId) continue;
+
+          const entry = {
+            formalization: row.formalization || "",
+            error: row.error || "",
+          };
+
+          if (row.run_index !== undefined && row.run_index !== null && String(row.run_index) !== "") {
+            const runKey = formalizationKeyFor(versionId, textId, row.run_index);
+            const currentRun = formalizationIndex.get(runKey);
+            if (!currentRun || (!currentRun.formalization && row.formalization)) {
+              formalizationIndex.set(runKey, entry);
+            }
+          }
+
+          const key = pairKeyFor(versionId, textId);
           const current = formalizationIndex.get(key);
           if (!current || (!current.formalization && row.formalization)) {
-            formalizationIndex.set(key, {
-              formalization: row.formalization || "",
-              error: row.error || "",
-            });
+            formalizationIndex.set(key, entry);
           }
 
           const sourceText = String(row.text || "");
@@ -2789,9 +2801,14 @@
       }
     }
 
-    function getFormalizationText(versionId, textId) {
-      const key = pairKeyFor(versionId, textId);
-      const row = formalizationIndex.get(key);
+    function getFormalizationText(versionId, textId, runIndex = null) {
+      let row = null;
+      if (runIndex !== undefined && runIndex !== null && String(runIndex) !== "") {
+        row = formalizationIndex.get(formalizationKeyFor(versionId, textId, runIndex));
+      }
+      if (!row) {
+        row = formalizationIndex.get(pairKeyFor(versionId, textId));
+      }
       if (!row) return "(not found)";
       if (row.error) return `(error: ${row.error})`;
       return row.formalization || "(empty)";
@@ -2948,8 +2965,8 @@
 
     function renderPairFormalizationsSlot(meta, item, open) {
       if (!open) return "";
-      const formA = getFormalizationText(meta.versionA, item.text_id);
-      const formB = getFormalizationText(meta.versionB, item.text_id);
+      const formA = getFormalizationText(meta.versionA, item.text_id, item.run_index);
+      const formB = getFormalizationText(meta.versionB, item.text_id, item.run_index);
       return `<div class="cmp-formalizations">
     <div class="cmp-form-col">
       <h5>${esc(meta.versionA)}</h5>

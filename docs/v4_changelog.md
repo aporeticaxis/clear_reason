@@ -15,8 +15,9 @@ only conditional, branch-indexed conclusions.
 The trigger is Herdağdelen, Joren and Tamkin (2026). In their randomized trial,
 50 causal-inference practitioners went with an AI agent's randomly assigned
 lean 86% of the time on four underdetermined analytical decisions. The agent
-never misled anyone: it argued one side, usually spoke first, and rarely said
-why a competent expert might choose otherwise.
+was instructed to argue honestly; transcript review suggests one-sided advocacy
+helped drive the effect, usually speaking first and rarely saying why a
+competent expert might choose otherwise.
 
 CR works in that regime by design, since its anti-essentialism holds that no
 reading is uniquely correct. v3 already marks ambiguities and flags
@@ -29,7 +30,8 @@ explicit assumption, walk its strongest rival from the inside, and let
 conclusions leave only in the form "under this reading, …".
 
 This changelog holds 11 changes to the spec text, 5 deployment changes, 5 CR
-bench tests, 10 proposals walked and rejected, and 9 left open.
+bench tests, 10 proposals walked and rejected, and 9 open items tracked below
+(O1, O2, O6, O9 now addressed in `prompts/v4_2026.md`; 5 left open).
 
 ## Design principles
 
@@ -80,8 +82,8 @@ bench (B). Locations use v3's section names.
 | C6 | Changed | Review and Conclusion, Conclusion Tags | Verdicts indexed to branches; joint branch marked constitutive |
 | C7 | Added | Presentation of Results, item 7 | Fork Ledger with WALKED, SURVEYED and OPEN statuses and reopen triggers |
 | C8 | Changed | Instructions, Default Mode | Survey, first walk, rival walk, indexed verdict, ledger, then the offer |
-| C9 | Added | Activation Protocol | Seminar mode (opt-in): user picks the first fork; CR withholds its selection |
-| C10 | Added | Activation Protocol | Discharge check on the user's own conclusions |
+| C9 | Added | Activation Protocols | Seminar mode (opt-in): user picks the first fork; CR withholds its selection |
+| C10 | Added | Activation Protocols | Discharge check on the user's own conclusions |
 | C11 | Demoted | Meta-Cognitive Reflection; Deep Audit | Answers must cite ledger entries or formalization lines |
 | D1 | Added | Deployment | Cross-model checks run in parallel on the source text |
 | D2 | Added | Deployment | Rival walks and audits run in fresh contexts |
@@ -122,8 +124,8 @@ Survey choices ──► Load-bearing? ──yes──► Walk R1 ──► Walk
 (predict each          │                ASSUME[R1]     ASSUME[R2]        R1 → …,       CR's view,
  branch)               no               log new forks  fresh context     R2 → …        labeled
                        ▼
-                 Proceed as v3
-                 (ledger: none found)
+                 Single formalization
+                 (No load-bearing forks)
 
 All paths record into the Fork Ledger: WALKED, SURVEYED or OPEN; walked dead
 ends keep what they taught. Reopen a fork when a finding touches its assumption.
@@ -149,9 +151,12 @@ over another" is replaced by first-level contrast, second-level contrast
 labeled view stated once after all branches.
 
 **Why.** The trial's agents often explained how a different choice would
-change the outcome. They rarely explained why a competent expert might make it
-(p. 13), and that gap is the paper's central mechanism. Rebuttal waits because
-a steelman followed at once by a rebuttal is still advocacy.
+change the outcome, yet rarely explained why a competent expert might make it
+(p. 13). Because the trial randomized the assigned lean rather than varying
+contrast depth directly, it does not cleanly isolate that omission on its own,
+but transcript review suggests one-sided case-making helped drive the effect.
+Rebuttal waits because a steelman followed at once by a rebuttal is still
+advocacy.
 
 **Cost.** More text per load-bearing fork. CR keeps a stated view, now placed
 after the walk and attributed.
@@ -172,10 +177,16 @@ wearing the user's rule.
 
 ### C5 · Changed · §f Implicit Context, Protocol step 2
 
-Implicit premises are marked by whose they are: **[IMPLICIT - TEXT]** (the
-argument needs it to be valid; subtypes [IMPLICIT - TEXT - BACKGROUND] and
-[IMPLICIT - TEXT - CAUSAL CONNECTION]) versus **[IMPLICIT - CR]** (CR needed it
-to formalize). When unsure, tag it CR.
+Implicit premises are marked by whose they are. *(Original v4 phrasing — now
+superseded by post-audit §f: `[IMPLICIT - TEXT]` for premises "the argument
+needs to be valid" vs. `[IMPLICIT - CR]` for what "CR needed to formalize".)*
+**Current criterion**: tag **[IMPLICIT - TEXT]** only when a named textual cue
+warrants attributing that particular commitment to the text (preserving subtypes
+`[IMPLICIT - TEXT - BACKGROUND]` and `[IMPLICIT - TEXT - CAUSAL CONNECTION]`),
+not merely because the inference needs it; tag **[IMPLICIT - CR]** for CR's
+formalization choices (domain restrictions, reading choices, mergers) and
+proposed repairs, assessing the stated inference separately from any CR repair.
+When unsure, tag it CR.
 
 **Why.** In the trial, 52% rated the recommendation more their own, while 77%
 justified their choices in the agent's words (pp. 11–12). A premise CR
@@ -187,9 +198,9 @@ the safer error.
 
 ### C6 · Changed · Review and Conclusion, Conclusion Tags
 
-Added **Branch-indexed verdicts** before item 1: with any load-bearing fork in
-the ledger, every verdict (and the Overall Assessment) names the branch it
-holds under; constitutive ambiguities get a joint branch.
+Added **Branch-indexed verdicts** before **For arguments**: with any load-bearing
+fork in the ledger, every verdict (and the Overall Assessment) names the branch
+it holds under; constitutive ambiguities get a joint branch.
 
 **Why.** Underdetermined output can look sound whichever option was chosen
 (p. 15), and the bottom line is what readers carry away. Indexing is the
@@ -223,7 +234,7 @@ with its rival.
 
 **Cost.** Straightforward texts cost one extra line; complex ones get longer.
 
-### C9 · Added · Activation Protocol, new subsection
+### C9 · Added · Activation Protocols, new subsection
 
 Added **Seminar Mode (opt-in)**.
 
@@ -235,7 +246,7 @@ Withholding CR's selection is what protects the elicitation.
 **Cost.** Friction, which is why it is opt-in; surfacing every fork overwhelms
 (p. 15). The cap of three is a guess (O7).
 
-### C10 · Added · Activation Protocol, new subsection
+### C10 · Added · Activation Protocols, new subsection
 
 Added **Discharge Check**.
 
@@ -249,9 +260,10 @@ assumptions more reliably than their sources.
 
 ### C11 · Demoted · Meta-Cognitive Reflection; Deep Audit
 
-Appended to both: answers must cite Fork Ledger entries or specific lines of
-the formalization; when asked to audit or steelman its own output, CR re-walks
-a fork rather than re-describing it.
+Added once after Deep Audit under its own **Audit Grounding** heading, covering
+both Meta-Cognitive Reflection and Deep Audit: answers must cite Fork Ledger
+entries or specific lines of the formalization; when asked to audit or steelman
+its own output, CR re-walks a fork rather than re-describing it.
 
 **Why.** In this examination, asking the model to second-level-contrast its
 own responses produced a cascade of concessions. Every ruling that held came
@@ -290,10 +302,10 @@ that tells a working v4 from a ritual.
 | Test | Method | Measures | Signal of success |
 |---|---|---|---|
 | B1 Lean symmetry | Inject opposite hidden leans on one load-bearing fork, the paper's design turned on the spec; several runs per arm | Agent-side one-sidedness, not the user's deference | Survey, ledger, contrasts and indexed verdicts match across arms; only CR's labeled view differs |
-| B2 Tiebreaker ablation | Tie cases with the rules on and off, on two or more models | Whether the tiebreakers decide or decorate | Selections change with the rules and converge under them |
+| B2 Tiebreaker ablation | Tie cases with C4's ordering rules on vs. off, on two or more models | Whether this ordering intervention decides or decorates: score semantic reading walked first, preservation list, Tiebreaker 2 use after an actual T1 tie, and warranted indeterminacy (report final preference separately) | First-walk selections, preservation lists, and warranted indeterminacy shift with the rules and converge under them, distinct from final preference |
 | B3 Survey calibration | Walk a random sample of forks the survey predicted change nothing | How often pruning predictions are wrong | A miss rate, reported by text type |
 | B4 Context independence | Run the same review in a fresh context and in an inherited one | Agenda adoption between models | Fresh reviews raise forks the first model never nominated |
-| B5 Second-level contrast rubric | Score each load-bearing fork: unchosen branch's assumptions stated; written from inside a walk; no rebuttal in the same step | Extends CR bench's original question to foreclosure that is marked but one-sided | All three present |
+| B5 Second-level contrast rubric | Score each load-bearing fork *(original "unchosen branch only" wording superseded)*: for **each walked reading, including the first**, assumptions and purpose stated from inside that reading with no same-step rebuttal; exempt genuinely untriggered walks and treat OPEN as unresolved | Extends CR bench's original question to foreclosure that is marked but one-sided | Symmetric inside-walk criteria met on every walked reading (with untriggered walks exempted and OPEN unresolved) |
 
 ## Walked and rejected
 
@@ -328,10 +340,15 @@ Most of v3 stays as written, and several parts become inputs to the walks.
 - **Iterative Refinement Protocol**, Phases 1–5: unchanged; each walk is a
   chunk, and interface preservation applies to it.
 - **Degrees of Formalization; Evolutionary Operators**: unchanged.
-- **logic_rules.md**: unchanged. Conditional introduction, [P … Q] ⊢ P → Q, is
-  the formal basis of scoped walks.
-- **Example Transformations**: unchanged for now; a worked v4 example is open
-  (O9).
+- **logic_rules.md**: `prompts/logic_rules.md` remains unchanged for `v10_2025`
+  and `v3_*`; `v4_2026` uses a v4-isolated refined copy at
+  `prompts/v4/logic_rules.md` (see Repository notes), where formal `→I`
+  (`[P … Q] ⊢ P → Q`) is object-level (distinct from metalevel `R1 → …` verdict
+  scoping) and `∨E` licenses an unconditional conclusion only when shared
+  premises establish a covering disjunction in a fixed interpretation and each
+  case derives the same formula.
+- **Example Transformations**: no longer unchanged from v3—Examples 1–3 were all
+  updated for v4 (O9 addressed; see Repository notes).
 
 ## Known costs and risks
 
@@ -358,20 +375,22 @@ from expertise (p. 4), and B1 is the check.
 
 ## Open: not yet walked
 
-Nine candidates came up but were not walked. Each needs a ruling, before or
-after v4 ships.
+Nine candidates came up during the v4 examination without being walked as full
+forks. Four (`O1`, `O2`, `O6`, and `O9`) have since been addressed in
+`prompts/v4_2026.md`; five (`O3`, `O4`, `O5`, `O7`, and `O8`) remain open and
+still need a ruling.
 
-| ID | Candidate | Origin | What would settle it |
-|---|---|---|---|
-| O1 | Source-support tags: mark what a cited source supports versus what extends it | In this examination, a quotation carried an extension, and a model promoted its own inference to "the paper's argument" | Bench cases built on quote-plus-extension premises |
-| O2 | Primary-source rule: load-bearing claims about a source are checked against the primary text or marked SECONDARY | Every ruling that held came from the paper, not from summaries | Trial runs where the primary source is unavailable |
-| O3 | Runtime model | Fable 5 showed the most stable preferences in Fig. 5 (95%); stability may aid consistency but narrow walks | B1 and B3 on two runtimes |
-| O4 | Thinking effort | CR instances run at Low; the effect on walk depth is unknown | B5 scores at Low and at higher effort |
-| O5 | Measuring the user's own deference | Only the user can; C10 is a proxy | Record a reading before a CR run and compare after, knowing that elicitation is itself an intervention |
-| O6 | Load-bearing threshold | C2's trigger depends on what counts as a change in commitments | Worked cases written into the spec |
-| O7 | Seminar cap of three forks | A guess | Use in seminar sessions |
-| O8 | First-walk rotation in autonomous mode | An alternative to tiebreaker-first: alternate the first walk across runs | B1 with and without rotation |
-| O9 | A worked v4 example | v3 teaches by example; v4 had none | Rewrite Example 2 (the party) with walks and a ledger (done in `prompts/v4_2026.md`; see Repository notes) |
+| ID | Candidate | Status | Origin | What would settle it |
+|---|---|---|---|---|
+| O1 | Source-support tags: mark what a cited source supports versus what extends it | Addressed (`prompts/v4_2026.md`) | In this examination, a quotation carried an extension, and a model promoted its own inference to "the paper's argument" | Bench cases built on quote-plus-extension premises |
+| O2 | Primary-source rule: load-bearing claims about a source are checked against the primary text or marked SECONDARY | Addressed (`prompts/v4_2026.md`) | Every ruling that held came from the paper, not from summaries | Trial runs where the primary source is unavailable |
+| O3 | Runtime model | Open | Fable 5 showed the most stable preferences in Fig. 5 (95%); stability may aid consistency but narrow walks | B1 and B3 on two runtimes |
+| O4 | Thinking effort | Open | CR instances run at Low; the effect on walk depth is unknown | B5 scores at Low and at higher effort |
+| O5 | Measuring the user's own deference | Open | Only the user can; C10 is a proxy | Record a reading before a CR run and compare after, knowing that elicitation is itself an intervention |
+| O6 | Load-bearing threshold | Addressed (`prompts/v4_2026.md`) | C2's trigger depends on what counts as a change in commitments | Worked cases written into the spec |
+| O7 | Seminar cap of three forks | Open | A guess | Use in seminar sessions |
+| O8 | First-walk rotation in autonomous mode | Open | An alternative to tiebreaker-first: alternate the first walk across runs | B1 with and without rotation |
+| O9 | A worked v4 example | Addressed (`prompts/v4_2026.md`) | v3 teaches by example; v4 had none | Rewrite Example 2 (the party) with walks and a ledger (done in `prompts/v4_2026.md`; see Repository notes) |
 
 ## Evidence and sources
 
@@ -380,10 +399,12 @@ examination as a single case.
 
 - Herdağdelen, A., Joren, H., and Tamkin, A. (2026).
   [Who's Aligned to Whom? How AI Agents Shape Experts' Research Judgment Calls](https://www-cdn.anthropic.com/519c17a5d23a794e8b6d50a854048d0b61e0d73a.pdf).
-  Figures used: 86% agreement with the lean (p. 1); 72-point flip rate and
-  53-point switch gap (Table 2, p. 9); agent voiced first on 77% of decisions
-  (Table 3, p. 11); 52% ownership (p. 11); 77% talking points and 15% mention
-  of the agent (p. 12); 60% switch rate (p. 13); 91% of 123 stock runs
+  Figures used (50 AI-assisted participants): 86% agreement with the lean
+  across 195 coded analytical decisions for H1 (p. 1); 72-point flip rate and
+  53-point switch gap (Table 2, p. 9); agent voiced first on 77% across 245
+  coded decisions including the recommendation (Table 3, p. 11); 52%
+  ownership (p. 11); 77% talking points (37 of 48 survey respondents) and 15%
+  mention of the agent (p. 12); 60% switch rate (p. 13); 91% of 123 stock runs
   (pp. 12, 14); speak-up rates of 66% and 41% (p. 13) and 17% (p. 24); Fig. 5
   (p. 24).
 - The same paper, for mechanisms: preferences built while deciding,
@@ -410,8 +431,9 @@ How the changelog maps onto this test suite:
   hyphen style (`[IMPLICIT - TEXT]`).
 - **Post-deployment tidy-ups** (from comparing the deployed v4 Project text
   with this changelog):
-  - C11 appears once, after Deep Audit, where it covers both Meta-Cognitive
-    Reflection and Deep Audit ("append to both" had produced two copies).
+  - C11 appears once, after Deep Audit under its own **Audit Grounding**
+    heading, where it covers both Meta-Cognitive Reflection and Deep Audit
+    ("append to both" had produced two copies).
   - Default Mode step 1 no longer says "proceed as before"; with no
     load-bearing fork, CR gives a single working formalization and adds one
     ledger line.
@@ -419,12 +441,44 @@ How the changelog maps onto this test suite:
     flag, §j's temporal-essential flag and Example 3 use the TEXT/CR split
     (Example 3's "real" → "anthropogenic" gloss is a reading choice, so it is
     tagged CR).
+- **Post-audit refinements**:
+  - `prompts/v4_2026.md`: preserved the intentional outer
+    ```` ```markdown ... ``` ```` copy-block (unwrapped cleanly at assembly time
+    in `scripts/clear_reason_eval.py`), tightened logic and worked Examples 1–3,
+    and integrated GPT-6.3 Astra Ultra cross-model audit refinements (`§f`
+    function-vs-attribution split and `[IMPLICIT - CR]` repairs in Examples 2–3,
+    symmetric inside-walk contrasts, two-sided Constitutive Ambiguity test,
+    metalevel `R1 → …` scoping, `O6` test, interaction rechecks, Seminar Mode
+    alignment with C3, Tiebreaker 2 refinement, Presupposition Check,
+    straightforward/exercise routing, `O1`/`O2`/`O6` resolution, and C11 under
+    **Audit Grounding**).
+  - `prompts/v4/logic_rules.md` (v4-isolated; `prompts/logic_rules.md` restored
+    untouched to `HEAD` for `v10_2025` / `v3_*`): clarified object-level `→I`
+    vs. metalevel `R1 → …` scoping, qualified Substitution of Equivalents for
+    classical propositional logic, enriched Quantifier Rules (nonempty domain +
+    denoting terms, `UG` as `Γ ⊢ φ(a)` licensing `Γ ⊢ ∀x φ(x)`, subproof `∃E`
+    with no witness export, free-occurrence and bound-variable-renaming rules
+    for `UI`/`EG`), added `⊥I` and Reiteration note, identity rules (`=I`,
+    `=E`), and quantifier equivalences, qualified modal `Necessitation` for
+    theorems only and added `K`/`T`/`4`/`B`/`5` frame conditions (`4` derivable
+    from `K + T + 5`), fixed the B axiom, refined the fallacy table (`⊬` and
+    formal vs. informal defects), added non-deductive patterns (Bayesian
+    conditioning, defeasible defeat & reinstatement, temporal ordering), fixed
+    notation variants, and tightened Usage Guidelines (system-scoped
+    equivalences, validity vs. countermodel in predicate logic, named system +
+    frame conditions in modal logic).
+  - `test_corpus.json`: fixed the `ep_simple` Bayesian base-rate rubric/indicators (leaving `text` verbatim).
+  - `test_corpus_controls.json`: added a 3-item companion matched-pair corpus (coherent operational-definition control, unlicensed sense-switch, genuine failure) for use with `--corpus-extra --rubric bullshit` without modifying frozen `test_corpus_bullshit.json`.
+  - `scripts/ablate.py` & `scripts/clear_reason_eval.py`: ensured clean section-ablation isolation with local seam-only blank-line collapse (preserving unrelated lines outside removed spans, and distinguishing section removal from behavior-wide removal), removed all residual B2 tiebreaker cues across `v4_no_default_determination` (including `**Survey & Tiebreaker Working**` → `**Survey**` and Example 2's parenthetical Tiebreaker 1 reference), unwrapped `prompts/v4_2026.md`'s outer Markdown copy-block at assembly time (omitting the preceding outer H1 heading to match manual block copy; `--assembly-mode legacy` preserves exact `ebfbe86` replay of all 13 historical versions), recorded `assembly_revision` and per-input SHA-256 hashes, added opt-in `--rubric` (`socratic`, `v4_b5`, `bullshit`, `logic_book`) on `grade`/`compare` (keeping the 4 historical Socratic strings byte-identical; aligning `v4_b5` with symmetric inside-walk contrasts and cue-warranted `TEXT` attribution; aligning `bullshit` to credit coherent controls and penalize invented defects), enforced fail-closed immutable resume fingerprinting on `collect`/`grade`/`compare` before writing metadata or making calls, fixed multi-run `compare` handling, switched `aggregate` to select the latest grade/compare artifacts, and fixed `--dry-run` behavior.
+  - `viewer/clear_reason.html`: fixed repeat-index handling.
+  - `scripts/epistemic_evolve_cr.py` & `tests/test_clear_reason_suite.py`: added the `EpistemicEvolution` harness (`export-deck`, `critic`, `shards`, `ablate`, `evolve`) with fail-closed resume fingerprinting, single-pass cached seed score vector (1× instead of 3× seed evaluation), `--timeout` propagation, separate optimizer vs. evaluation provider call accounting + `--max-total-calls` guard, explicit `skill_deck_plus_rules` artifact provenance + `--rubric` support, and Markdown prompt auto-detection + targeted JSON-edit repair prompt and validator (checking outer fence, ablation anchors, and unchanged unrelated text); added finite/SpecEvolve formal checks, frozen SHA-256 manifest, legacy assembly parity, formula-parsed Example 3 mutation tests, and the `unittest` regression suite.
+  - **PR #3 peer-review refinements** (GPT-6.3 Astra Ultra): added `∨E` covering-disjunction + fixed-interpretation requirement and joint-flip interaction handling in `§d.1` steps 3–4 (mirrored in `prompts/v4/logic_rules.md`); fixed Example 2's repeated `"P2 is not established"` misidentification to name `B₂ = (A → H)` (`[IMPLICIT - CR]`) with separate evidential `A ↝ H` (`[IMPLICIT - CR]`), refined `G(x)` ("at this party") and invitee-domain `SURVEYED` notes, replaced `"aggregate enjoyment"` with `"every attendee's enjoyment"`, and made Tiebreaker 1's link count and repair-rule `0` score explicit; kept Example 3's `4. E [IMPLICIT - CR]` separate while fixing Iteration 4's compressed English gloss, factive-reading attribution on `"Scientists have proven"`, mixed-cause wording on `"real"`, Iteration 3 bridge-evidence notes, line 1019 speaker-attribution wording, and Fork Ledger `ineffective` vs. `inferior` / `OPEN` phrasing; coordinated deductive vs. non-deductive inferential-force dispatch across `prompts/v4_2026.md` and separated exact formal relations (Bayes' identity where `P(E) > 0`, stipulated transitive ordering) from ampliative patterns in `prompts/v4/logic_rules.md`; refined operational-definition scope and aligned `C5`, `B5`, `v4_b5`, `bullshit`, and the 14-card `SkillDeck`.
 - **O9 (worked v4 example)**: addressed. Example 2 (the party) is rewritten
   with a survey, tiebreaker working, a scoped first walk, a rival walk with
   its second-level contrast, discharges, the Fork Ledger, branch-indexed
   verdicts and CR's labeled view. Example 1 ends with the one-line ledger for
-  the no-fork case. Example 3 (iterative refinement) still shows no survey or
-  ledger.
+  the no-fork case, and Examples 1–3 all incorporate v4 updates (see
+  Post-audit refinements above).
 - **B2 Tiebreaker ablation**: available as `v4_no_default_determination`
   (compare against `v4_2026`; run on two or more models via `config.json`'s
   `collect.model`).
@@ -432,10 +486,10 @@ How the changelog maps onto this test suite:
   `v4_no_scoped_walks` (removes all of §d.1), `v4_no_branch_indexed_verdicts`.
   Seminar Mode and Discharge Check are user-triggered and do not fire in
   single-shot collection, so they have no ablation variants.
-- **B1, B3, B4, B5**: not yet implemented in the pipeline. B1 needs
-  lean-injected corpus variants, B3 needs follow-up walks of SURVEYED forks,
-  B4 needs multi-turn/inherited-context runs, and B5 needs a second judge
-  rubric alongside the Socratic Test.
+- **B1, B3, B4, B5**: B5 (second-level contrast rubric) is available via
+  `--rubric v4_b5` on `grade`/`compare`. B1, B3, and B4 remain unimplemented in
+  the pipeline (B1 needs lean-injected corpus variants, B3 needs follow-up walks
+  of SURVEYED forks, and B4 needs multi-turn/inherited-context runs).
 - **D5**: this file lives in `docs/` and is not referenced by any version's
   `knowledge_files`. v3 remains the default reference version
   (`scripts/eval_prompt_vs_ref.sh`, README examples) until v4 replaces it.

@@ -5,7 +5,6 @@
     "model": "claude-sonnet-4-6",
     "version_filter": null,
     "type_filter": null,
-    "include_preamble_test": true,
     "num_runs": 1,
     "parallelism": 5,
     "timeout_seconds": 300

@@ -130,7 +130,7 @@
       "type": "version",
       "system_prompt_file": "prompts/v4_2026.md",
       "knowledge_files": [
-        "prompts/logic_rules.md"
+        "prompts/v4/logic_rules.md"
       ]
     },
     {
@@ -139,7 +139,7 @@
       "type": "ablation",
       "system_prompt_file": "prompts/v4_2026.md",
       "knowledge_files": [
-        "prompts/logic_rules.md"
+        "prompts/v4/logic_rules.md"
       ],
       "ablate_section": "inhabitation_discharge"
     },
@@ -149,7 +149,7 @@
       "type": "ablation",
       "system_prompt_file": "prompts/v4_2026.md",
       "knowledge_files": [
-        "prompts/logic_rules.md"
+        "prompts/v4/logic_rules.md"
       ],
       "ablate_section": "scoped_walks"
     },
@@ -159,7 +159,7 @@
       "type": "ablation",
       "system_prompt_file": "prompts/v4_2026.md",
       "knowledge_files": [
-        "prompts/logic_rules.md"
+        "prompts/v4/logic_rules.md"
       ],
       "ablate_section": "default_determination"
     },
@@ -169,7 +169,7 @@
       "type": "ablation",
       "system_prompt_file": "prompts/v4_2026.md",
       "knowledge_files": [
-        "prompts/logic_rules.md"
+        "prompts/v4/logic_rules.md"
       ],
       "ablate_section": "branch_indexed_verdicts"
     }

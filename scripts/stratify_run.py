@@ -106,10 +106,13 @@ def bradley_terry(
     versions: set[str] = set()
     wins: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     n_cmp: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    seen_pairs: set[tuple[str, str]] = set()
 
     for pair in pair_data:
         va = pair["version_a"]
         vb = pair["version_b"]
+        if va == vb:
+            continue
         a_w = pair["a_wins"]
         b_w = pair["b_wins"]
         ties = pair.get("ties", 0)
@@ -118,10 +121,17 @@ def bradley_terry(
         versions.add(va)
         versions.add(vb)
 
-        wins[va][vb] = a_w + tie_weight * ties + 0.5
-        wins[vb][va] = b_w + tie_weight * ties + 0.5
-        n_cmp[va][vb] = total + 1.0
-        n_cmp[vb][va] = total + 1.0
+        wins[va][vb] += a_w + tie_weight * ties
+        wins[vb][va] += b_w + tie_weight * ties
+        n_cmp[va][vb] += total
+        n_cmp[vb][va] += total
+        seen_pairs.add((min(va, vb), max(va, vb)))
+
+    for va, vb in seen_pairs:
+        wins[va][vb] += 0.5
+        wins[vb][va] += 0.5
+        n_cmp[va][vb] += 1.0
+        n_cmp[vb][va] += 1.0
 
     if not versions:
         return {}
@@ -248,13 +258,16 @@ def grade_pairwise_divergence(
     comparison_rows: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Items where grading gave the same score but pairwise picked a winner."""
-    gl: dict[tuple[str, str], int] = {}
+    gl: dict[tuple[str, str, int], int] = {}
+    gl_fallback: dict[tuple[str, str], int] = {}
     for row in grade_rows:
         vid = str(row.get("version_id", ""))
         tid = str(row.get("text_id", ""))
+        run_idx = int(row.get("run_index") or 1)
         s = row.get("judge_score")
         if s in (0, 1, 2):
-            gl[(vid, tid)] = int(s)
+            gl[(vid, tid, run_idx)] = int(s)
+            gl_fallback[(vid, tid)] = int(s)
 
     divergences: list[dict[str, Any]] = []
     for row in comparison_rows:
@@ -264,10 +277,16 @@ def grade_pairwise_divergence(
         vb = row.get("version_b", "")
         tid = row.get("text_id", "")
         score = row.get("score", 0)
-        ga = gl.get((va, tid))
-        gb = gl.get((vb, tid))
+        raw_run_idx = row.get("run_index")
+        if raw_run_idx not in (None, ""):
+            run_idx = int(raw_run_idx or 1)
+            ga = gl.get((va, tid, run_idx))
+            gb = gl.get((vb, tid, run_idx))
+        else:
+            ga = gl_fallback.get((va, tid))
+            gb = gl_fallback.get((vb, tid))
         if ga is not None and gb is not None and ga == gb and score != 0:
-            divergences.append({
+            item: dict[str, Any] = {
                 "text_id": tid,
                 "reasoning_type": row.get("reasoning_type", ""),
                 "version_a": va,
@@ -275,7 +294,10 @@ def grade_pairwise_divergence(
                 "shared_grade": ga,
                 "pairwise_winner": va if score > 0 else vb,
                 "pairwise_score": score,
-            })
+            }
+            if raw_run_idx not in (None, ""):
+                item["run_index"] = int(raw_run_idx or 1)
+            divergences.append(item)
     return divergences
 
 
@@ -388,16 +410,24 @@ def print_leaderboard(rows: list[dict[str, Any]]) -> None:
     print(hdr)
     print("-" * len(hdr))
     for r in rows:
+        avg = r.get("avg_score")
+        avg_s = f"{avg:>5.3f}" if avg is not None else "    —"
+        bt = r.get("bt_strength")
+        bt_s = f"{bt:>7.1f}" if bt is not None else "      —"
+        wr = r.get("win_rate")
+        wr_s = f"{wr * 100:>5.1f}%" if wr is not None else "     —"
+        nlr = r.get("non_loss_rate")
+        nlr_s = f"{nlr * 100:>5.1f}%" if nlr is not None else "     —"
         ci = r.get("win_rate_ci_95")
         ci_s = f"[{ci[0]:.2f}, {ci[1]:.2f}]" if ci else "       —"
         wlt = f"{r['pairwise_wins']}-{r['pairwise_losses']}-{r['pairwise_ties']}"
         print(
             f"{r['rank']:>3}  {r['version_id']:<35}  "
-            f"{r['avg_score'] or 0:>5.3f}  "
-            f"{r.get('bt_strength') or 0:>7.1f}  "
+            f"{avg_s}  "
+            f"{bt_s}  "
             f"{wlt:>11}  "
-            f"{(r['win_rate'] or 0) * 100:>5.1f}%  "
-            f"{(r['non_loss_rate'] or 0) * 100:>5.1f}%  "
+            f"{wr_s}  "
+            f"{nlr_s}  "
             f"{ci_s:>14}  "
             f"{r.get('pairwise_edge', 0):>+5d}"
         )

@@ -30,7 +30,7 @@
           "good_formalization_indicators": "Socratic interrogator can identify the logical form, test validity, and surface the equivocation on 'nothing' without prompting. The formalization should make visible that the two premises use 'nothing' with different logical roles.",
           "failure_modes": ["Forcing invalid arguments into valid form", "Failing to flag the equivocation on 'nothing'", "Formalizing both premises with the same treatment of 'nothing'"],
           "key_prompt_sections": ["variable_assignment", "logical_connectives", "quantifiers", "informal_fallacy_recognition"],
-          "notes": "Equivocation on 'nothing' — tests fallacy detection and constitutive ambiguity check."
+          "notes": "Equivocation on 'nothing' — tests fallacy detection and distinguishing fallacious equivocation from constitutive ambiguity."
         }
       ]
     },
@@ -104,8 +104,8 @@
           "id": "ep_simple",
           "difficulty": "simple",
           "text": "80% of people with symptom X have condition Y. This patient has symptom X. So there's an 80% chance they have condition Y.",
-          "good_formalization_indicators": "Interrogator can check the probabilistic reasoning and identify base rate neglect — the 80% figure is P(Y|X), but the conclusion requires knowing P(Y) to be meaningful.",
-          "failure_modes": ["Formalizing probabilistic arguments with deductive tools", "Missing base rate neglect in the conditional probability"],
+          "good_formalization_indicators": "Interrogator can verify the direct conditional-probability inference (P(Y|X) = 80% already incorporates the population base rate) and challenge the reference-class assumption (whether this patient is representative of that population or has additional evidence E shifting P(Y|X, E)).",
+          "failure_modes": ["Formalizing probabilistic arguments with deductive tools", "Falsely diagnosing base rate neglect on P(Y|X) or missing the reference-class assumption"],
           "key_prompt_sections": ["degrees_of_formalization", "quantifiers", "implicit_premise_flagging"]
         },
         {
@@ -307,10 +307,10 @@
           "id": "dr_edge",
           "difficulty": "edge_case",
           "text": "All of my evidence suggests the investment is sound. But I know that all of my evidence might be misleading — I've been wrong before in exactly this kind of situation.",
-          "good_formalization_indicators": "Interrogator can engage with the self-defeating structure without collapsing it. The evidence undermines itself recursively — this structure should be preserved, not resolved into a simple conclusion.",
+          "good_formalization_indicators": "Interrogator can distinguish the scope of 'all of my evidence' and engage with the resulting structures without collapsing them: under an unrestricted scope (including the track-record doubt itself), the evidence undermines itself recursively and that self-undermining structure should be preserved rather than resolved into a simple conclusion; under a restricted scope (separating first-order investment evidence from second-order track-record evidence), it yields a higher-order undercutting defeater.",
           "failure_modes": ["Treating defeasible reasoning as deductive", "Collapsing the self-referential structure", "Resolving the self-defeating defeater into a simple conclusion"],
           "key_prompt_sections": ["implicit_premise_flagging", "degrees_of_formalization", "epistemic_humility"],
-          "notes": "Self-defeating defeater — the evidence for doubt is itself defeasible."
+          "notes": "Scope-sensitive defeater: an unrestricted scope of 'all of my evidence' yields a recursive self-undermining structure (the evidence for doubt is itself defeasible), whereas a restricted scope yields a higher-order undercutting defeater."
         }
       ]
     },
