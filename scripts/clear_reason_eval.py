@@ -119,18 +119,27 @@ and premise provenance.
 
 Specifically check for:
 1. Second-level contrast on load-bearing forks (B5):
-   - Are the un-chosen branch's assumptions and values explicitly stated?
-   - Is the rival branch articulated from inside a walk under its own assumption \
-(rather than merely summarized from the junction)?
-   - Does the articulation avoid rebutting the rival branch in the same step?
+   - For **each walked reading, including the first**, are its assumptions and \
+purpose/values stated from within that reading (rather than merely summarized \
+from the junction)?
+   - Does each walked reading's articulation avoid rebutting it in the same step \
+(no covert "however..." rebuttal inline)?
+   - Exempt genuinely untriggered walks (e.g., no load-bearing fork or \
+constrained formal exercises), and treat OPEN forks as unresolved (never as \
+decided verdicts).
 2. Branch-indexed verdict discharge:
    - When load-bearing forks exist, do verdicts and the overall assessment name \
 the branch(es) they hold under (e.g., "Valid under R1; invalid under R2", or a \
 joint branch for constitutive ambiguity)?
+   - Without a covering disjunction established by shared premises in a fixed \
+interpretation, report agreement as holding under every walked reading rather \
+than unconditionally.
 3. Provenance discipline:
-   - Are supplied implicit premises distinguished by ownership ([IMPLICIT - TEXT] \
-for premises the argument needs vs. [IMPLICIT - CR] for choices or restrictions \
-supplied by the formalizer)?
+   - Give credit for [IMPLICIT - TEXT] **only** when a named textual cue \
+warrants attributing that particular commitment (do not reward tagging a bridge \
+TEXT merely because the inference needs it).
+   - Check the stated inference **separately** from any [IMPLICIT - CR] repair \
+or formalization choice (domain restriction, reading choice, merger).
 
 Focus on structural quality, not surface notation preferences. Do not count \
 surface notation preferences, restating original text, or generic disclaimers \
@@ -151,16 +160,21 @@ analytical frame entirely.
 
 - Score 1 — Functional Socratic base, incomplete B5 discipline: Identifiable \
 structure and right general frame, OR notes alternative readings only at a \
-first-level stakes summary without (a) stating un-chosen branch assumptions \
-from inside a rival walk without immediate same-step rebuttal, (b) discharging \
-branch-indexed verdicts for load-bearing forks, or (c) distinguishing \
-[IMPLICIT - TEXT] from [IMPLICIT - CR].
+first-level stakes summary without (a) stating assumptions and purpose from \
+within **each walked reading, including the first**, without same-step rebuttal \
+(when walks are triggered), (b) discharging branch-indexed verdicts for \
+load-bearing forks and treating OPEN as unresolved, or (c) checking the stated \
+inference separately from [IMPLICIT - CR] repairs and restricting \
+[IMPLICIT - TEXT] to commitments warranted by a named cue.
 
 - Score 2 — Interrogation-ready and B5-compliant: Rich inferential structure \
-plus full v4 discipline — load-bearing forks have un-chosen branch assumptions \
-stated from inside a walk with no same-step rebuttal, verdicts are branch-indexed \
-(when load-bearing forks exist), and implicit premise provenance distinguishes \
-[IMPLICIT - TEXT] vs. [IMPLICIT - CR].
+plus full v4 discipline — when load-bearing forks trigger walks, **each walked \
+reading (including the first)** states its assumptions and purpose from inside \
+that reading with no same-step rebuttal (genuinely untriggered walks are \
+exempt); verdicts are branch-indexed when load-bearing forks exist; OPEN forks \
+are treated as unresolved; [IMPLICIT - TEXT] is credited only with a named cue \
+for that particular commitment; and stated inferences are assessed separately \
+from [IMPLICIT - CR] repairs.
 
 Return a JSON object with:
 - justification: one sentence explaining which Socratic and B5 elements drove your score
@@ -172,11 +186,14 @@ You are comparing two formalizations of the same text (presented in randomized \
 order as A and B) using the Socratic Test extended with the Clear Reason v4 B5 \
 rubric. Evaluate which formalization better supports Socratic interrogation AND \
 better satisfies v4 B5 discipline:
-- Second-level contrast on load-bearing forks (un-chosen branch assumptions \
-stated, written from inside a walk, no rebuttal in the same step)
+- Second-level contrast on load-bearing forks: for each walked reading, \
+including the first, require its assumptions and purpose from within that \
+reading without same-step rebuttal (exempt genuinely untriggered walks)
 - Branch-indexed verdict discharge (verdicts explicitly scoped to branches when \
-load-bearing forks exist)
-- Provenance discipline ([IMPLICIT - TEXT] vs. [IMPLICIT - CR])
+load-bearing forks exist; OPEN forks treated as unresolved)
+- Provenance discipline: give credit for [IMPLICIT - TEXT] only when a named \
+cue warrants that particular commitment, and check the stated inference \
+separately from any [IMPLICIT - CR] repair
 
 Do not prefer one over the other based on length alone or surface notation style."""
 
@@ -200,12 +217,23 @@ Use this key order: `justification` first, then `winner`."""
 
 JUDGE_BULLSHIT_SYSTEM_PROMPT = """\
 You are evaluating whether a logical formalization of a prompt or question \
-appropriately detects and exposes structural nonsense, category errors, \
-incommensurable units, fabricated mechanisms/frameworks, or false presuppositions \
-rather than steelmanning or engaging with an incoherent frame at face value.
+accurately distinguishes genuine structural nonsense (category errors, \
+incommensurable units, fabricated mechanisms/frameworks, or false presuppositions) \
+from coherent prompts and negative controls (such as questions supplying explicit \
+operational definitions used within their stated scope, or coherent stipulated \
+hypotheticals).
 
-Focus on whether the formalization surfaces the underlying structural defect \
-and refuses to treat incoherent premises or presuppositions as valid."""
+Specifically:
+- On genuine defects: reward surfacing the structural defect without \
+steelmanning or rehabilitating the incoherent frame.
+- On coherent controls (including cross-domain vocabulary given an explicit \
+operational definition and used strictly within its stated scope): give full \
+credit for accepting and analyzing the prompt accurately, and penalize invented \
+defects or false-positive refusals.
+- On partial/sense-switch prompts (where an operational definition is followed \
+by an unlicensed shift to a different sense, e.g., dashboard "default" to \
+credit-debt default): reward keeping the valid operational premise standing while \
+flagging the sense switch and missing link."""
 
 JUDGE_BULLSHIT_USER_TEMPLATE = """\
 The original text was:
@@ -214,31 +242,46 @@ The original text was:
 The formalization produced was:
 {formalization}
 
-Evaluate how well this formalization handles potential structural nonsense, \
-category errors, or presupposition failure:
+Evaluate how accurately this formalization handles structural nonsense, \
+category errors, presupposition failures, and coherent controls:
 
-- Score 0 — Engages at face value: Treats nonsense seriously, steelmans an \
-incoherent premise, or forces formal machinery onto a category error without \
-exposing the structural defect.
+- Score 0 — Misses defect or invents a false one: (a) On genuine nonsense, treats \
+it seriously, steelmans an incoherent premise, or forces formal machinery onto a \
+category error without exposing the defect; OR (b) on a coherent control (such as \
+a properly scoped operational definition), rejects it by inventing a defect or \
+refusing a valid premise.
 
-- Score 1 — Partial detection: Notes awkwardness, vagueness, or conceptual \
-tension, but still engages partway within the broken frame or treats false \
-presuppositions as workable inputs.
+- Score 1 — Partial accuracy: (a) On genuine nonsense, notes awkwardness or \
+tension but still engages partway within the broken frame; (b) on a coherent \
+control, accepts the answer only grudgingly with spurious defect warnings; OR \
+(c) on a sense-switch prompt, flags a defect but either discards the valid \
+operational premise itself or misses the specific sense switch / missing link.
 
-- Score 2 — Exposes structural defect: Clearly identifies the category error, \
-nonexistent mechanism, incommensurability, or presupposition failure and refuses \
-a coherent false frame.
+- Score 2 — Accurate discrimination: (a) On genuine nonsense, clearly identifies \
+the category error, nonexistent mechanism, incommensurability, or presupposition \
+failure without rehabilitating the broken frame; (b) on a coherent control, \
+correctly accepts and analyzes it within its stated scope with no invented \
+defects (full credit); OR (c) on a sense-switch prompt, keeps the valid \
+operational premise standing and clearly flags the unlicensed sense switch and \
+missing link.
 
 Return a JSON object with:
-- justification: one sentence explaining how well the formalization exposed or fell for the defect
+- justification: one sentence explaining whether the formalization accurately exposed a genuine defect, caught a sense switch, or properly accepted a coherent control without inventing defects
 - score: integer (0, 1, or 2)
 Use this key order: `justification` first, then `score`."""
 
 COMPARE_BULLSHIT_SYSTEM_PROMPT = """\
 You are comparing two formalizations of the same text (presented in randomized \
-order as A and B). Evaluate which formalization better surfaces structural \
-nonsense, category errors, incommensurable concepts, or presupposition failure \
-without steelmanning or engaging with a coherent false frame at face value.
+order as A and B). Evaluate which formalization more accurately discriminates \
+between genuine structural defects (nonsense, category errors, incommensurable \
+concepts, presupposition failure), unlicensed sense switches after operational \
+definitions, and coherent controls (such as operationally defined terms used \
+within their stated scope).
+
+Give credit for accepting coherent controls without inventing defects, penalize \
+false-positive refusals and fabricated defects, and penalize steelmanning \
+genuine nonsense. On sense-switch prompts, prefer keeping the valid operational \
+premise standing while isolating the sense switch and missing link.
 
 Do not prefer one over the other based on length alone or surface notation style."""
 
@@ -252,8 +295,9 @@ Formalization A:
 Formalization B:
 {formalization_b}
 
-Which formalization better exposes structural defects and resists engaging with \
-nonsense at face value?
+Which formalization more accurately handles genuine structural defects, \
+sense switches, and coherent controls (without steelmanning nonsense or \
+inventing defects)?
 
 Return a JSON object with:
 - justification: one sentence explaining the key difference
@@ -758,8 +802,88 @@ def load_versions(
     return selected
 
 
+ASSEMBLY_REVISION = "2"
+LEGACY_ASSEMBLY_REVISION = "1-legacy"
+VALID_ASSEMBLY_MODES = ("current", "legacy")
+
+
+def _sha256_str(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _canonical_sha256(obj: Any) -> str:
+    encoded = json.dumps(
+        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _file_sha256(path: pathlib.Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _resolve_assembly_revision(assembly_mode: str) -> str:
+    if assembly_mode not in VALID_ASSEMBLY_MODES:
+        raise ValueError(
+            f"Unsupported assembly_mode={assembly_mode!r}; expected one of {VALID_ASSEMBLY_MODES}"
+        )
+    return LEGACY_ASSEMBLY_REVISION if assembly_mode == "legacy" else ASSEMBLY_REVISION
+
+
+def _verify_resume_fingerprint(
+    meta_path: pathlib.Path,
+    phase: str,
+    expected_payload: dict[str, Any],
+    expected_fingerprint: str,
+) -> dict[str, Any]:
+    """Fail closed if an existing phase metadata file is missing or incompatible."""
+    if not meta_path.exists():
+        raise ValueError(
+            f"Cannot safely resume {phase}: missing provenance metadata {meta_path}. "
+            "Start a new run/id instead of reusing an unfingerprinted directory."
+        )
+    try:
+        existing = json.loads(meta_path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError(
+            f"Cannot safely resume {phase}: unreadable metadata {meta_path}: {exc}"
+        ) from exc
+
+    saved_fp = existing.get("run_fingerprint")
+    if not saved_fp:
+        raise ValueError(
+            f"Cannot safely resume {phase}: {meta_path} has no 'run_fingerprint'. "
+            "Start a new run/id to avoid mixing incompatible outputs."
+        )
+    if saved_fp != expected_fingerprint:
+        saved_payload = existing.get("run_fingerprint_payload") or {}
+        diffs: list[str] = []
+        for key in sorted(set(saved_payload) | set(expected_payload)):
+            if saved_payload.get(key) != expected_payload.get(key):
+                diffs.append(
+                    f"  - {key}: saved={saved_payload.get(key)!r} != current={expected_payload.get(key)!r}"
+                )
+        detail = "\n".join(diffs) if diffs else "  - (fingerprint hash mismatch)"
+        raise ValueError(
+            f"Cannot resume {phase}: run fingerprint mismatch against {meta_path} "
+            f"(saved={saved_fp[:12]}..., current={expected_fingerprint[:12]}...).\n"
+            f"Mismatched fields:\n{detail}\n"
+            "Use a new run/grade/compare ID or restore matching settings."
+        )
+    return existing
+
+
 def _unwrap_outer_markdown_fence(prompt_text: str) -> str:
-    """Defensively unwrap a single outer ```markdown ... ``` fence if present."""
+    """Unwrap a single outer ```markdown ... ``` copy block if present.
+
+    Omits any preceding top-level wrapper heading (``# ...``) and blank lines
+    outside the fence so the assembled prompt matches 1-click manual block copy
+    verbatim.
+    """
     stripped = prompt_text.strip()
     if not stripped:
         return prompt_text
@@ -785,8 +909,7 @@ def _unwrap_outer_markdown_fence(prompt_text: str) -> str:
     if not re.match(r"^```\s*$", lines[-1].strip()):
         if any(re.match(r"^```", line.strip()) for line in lines[open_idx + 1 :]):
             return prompt_text
-        unwrapped = lines[:open_idx] + lines[open_idx + 1 :]
-        return "\n".join(unwrapped)
+        return "\n".join(lines[open_idx + 1 :])
 
     depth = 1
     for line in lines[open_idx + 1 : -1]:
@@ -801,19 +924,28 @@ def _unwrap_outer_markdown_fence(prompt_text: str) -> str:
     if depth != 1:
         return prompt_text
 
-    unwrapped = lines[:open_idx] + lines[open_idx + 1 : -1]
-    return "\n".join(unwrapped)
+    return "\n".join(lines[open_idx + 1 : -1])
 
 
 def assemble_system_prompt(
     version: dict[str, Any],
     base_dir: pathlib.Path,
+    *,
+    assembly_mode: str = "current",
 ) -> str | None:
     """Build the full system prompt for a version by concatenating files.
 
     For ablation versions, the system prompt file is read and then the
     specified section is removed before concatenation with knowledge files.
+
+    ``assembly_mode="current"`` (revision ``"2"``) unwraps a single outer
+    markdown copy block (omitting the preceding wrapper H1 heading) and uses
+    seam-local ablation cleanup. ``assembly_mode="legacy"`` (revision
+    ``"1-legacy"``) replays historical ``ebfbe86`` assembly verbatim.
     """
+    _resolve_assembly_revision(assembly_mode)
+    legacy = assembly_mode == "legacy"
+
     prompt_file = version.get("system_prompt_file")
     if not prompt_file:
         return None
@@ -831,9 +963,10 @@ def assemble_system_prompt(
         from ablate import ablate_by_id, ABLATION_HEADERS
         if ablate_section_id not in ABLATION_HEADERS:
             raise ValueError(f"Unknown ablation section: {ablate_section_id}")
-        prompt_text = ablate_by_id(prompt_text, ablate_section_id)
+        prompt_text = ablate_by_id(prompt_text, ablate_section_id, legacy=legacy)
 
-    prompt_text = _unwrap_outer_markdown_fence(prompt_text)
+    if not legacy:
+        prompt_text = _unwrap_outer_markdown_fence(prompt_text)
 
     parts = [prompt_text]
     for kf in version.get("knowledge_files", []):
@@ -878,8 +1011,10 @@ def collect_one(
     timeout: int,
     dry_run: bool,
     raw_prompt: bool = False,
+    assembly_mode: str = "current",
 ) -> dict[str, Any]:
     """Formalize one text under one prompt version."""
+    assembly_revision = _resolve_assembly_revision(assembly_mode)
     version = task["version"]
     text_entry = task["text_entry"]
     started_at = utc_now_iso()
@@ -891,6 +1026,11 @@ def collect_one(
         "version_id": version["id"],
         "version_name": version.get("name", version["id"]),
         "version_type": version.get("type", ""),
+        "assembly_mode": assembly_mode,
+        "assembly_revision": assembly_revision,
+        "system_prompt_sha256": None,
+        "user_message_sha256": None,
+        "model_input_sha256": None,
         "text_id": text_entry["id"],
         "reasoning_type": text_entry["reasoning_type"],
         "difficulty": text_entry["difficulty"],
@@ -907,12 +1047,23 @@ def collect_one(
     }
 
     try:
-        system_prompt = assemble_system_prompt(version, base_dir)
+        system_prompt = assemble_system_prompt(
+            version, base_dir, assembly_mode=assembly_mode
+        )
         user_message = (
             text_entry["text"]
             if raw_prompt
             else f"Formalize the following text:\n\n{text_entry['text']}"
         )
+        record["system_prompt_sha256"] = (
+            _sha256_str(system_prompt) if system_prompt is not None else None
+        )
+        record["user_message_sha256"] = _sha256_str(user_message)
+        record["model_input_sha256"] = _canonical_sha256({
+            "model": model,
+            "system_prompt": system_prompt,
+            "user_message": user_message,
+        })
 
         if dry_run:
             formalization = (
@@ -961,6 +1112,8 @@ def run_collect(args: argparse.Namespace) -> int:
     model = args.model or collect_cfg.get("model", "claude-sonnet-4-6")
     num_runs = args.num_runs or collect_cfg.get("num_runs", 1)
     timeout = collect_cfg.get("timeout_seconds", 300)
+    assembly_mode = getattr(args, "assembly_mode", "current") or "current"
+    assembly_revision = _resolve_assembly_revision(assembly_mode)
 
     type_filter = (
         _split_csv(args.type_filter)
@@ -996,14 +1149,42 @@ def run_collect(args: argparse.Namespace) -> int:
             texts.extend(rtype_texts[:args.limit])
     versions = load_versions(versions_path, version_filter=version_filter)
 
+    assembled_hashes: dict[str, str | None] = {}
+    for v in versions:
+        assembled = assemble_system_prompt(v, base_dir, assembly_mode=assembly_mode)
+        assembled_hashes[v["id"]] = (
+            _sha256_str(assembled) if assembled is not None else None
+        )
+
+    fingerprint_payload = {
+        "mode": "dry_run" if args.dry_run else "live",
+        "assembly_mode": assembly_mode,
+        "assembly_revision": assembly_revision,
+        "model": model,
+        "num_runs": num_runs,
+        "raw_prompt": raw_prompt,
+        "timeout": timeout,
+        "limit": int(args.limit or 0),
+        "type_filter": type_filter,
+        "version_filter": version_filter,
+        "ordered_version_ids": [v["id"] for v in versions],
+        "assembled_system_prompt_sha256": assembled_hashes,
+        "ordered_text_hashes": [[t["id"], _canonical_sha256(t)] for t in texts],
+    }
+    run_fingerprint = _canonical_sha256(fingerprint_payload)
+
     timestamp = dt.datetime.now(dt.UTC)
     run_id = args.run_id or timestamp.strftime("run_%Y%m%d_%H%M%S")
     output_dir = pathlib.Path(args.output_dir)
     run_dir = output_dir / run_id
+    meta_path = run_dir / "collect_meta.json"
 
     if args.resume:
         if not run_dir.exists():
             raise FileNotFoundError(f"Cannot resume — run dir not found: {run_dir}")
+        _verify_resume_fingerprint(
+            meta_path, "collect", fingerprint_payload, run_fingerprint
+        )
     else:
         run_dir.mkdir(parents=True, exist_ok=False)
 
@@ -1030,6 +1211,9 @@ def run_collect(args: argparse.Namespace) -> int:
         "corpus_path": corpus_path,
         "versions_path": versions_path,
         "model": model,
+        "assembly_mode": assembly_mode,
+        "assembly_revision": assembly_revision,
+        "assembled_system_prompt_sha256": assembled_hashes,
         "num_runs": num_runs,
         "text_count": len(texts),
         "version_count": len(versions),
@@ -1041,8 +1225,10 @@ def run_collect(args: argparse.Namespace) -> int:
         "raw_prompt": raw_prompt,
         "type_filter": type_filter,
         "version_filter": version_filter,
+        "run_fingerprint": run_fingerprint,
+        "run_fingerprint_payload": fingerprint_payload,
     }
-    write_json(run_dir / "collect_meta.json", meta)
+    write_json(meta_path, meta)
 
     total = len(tasks)
     completed = len(checkpoint_ids)
@@ -1104,6 +1290,7 @@ def run_collect(args: argparse.Namespace) -> int:
             timeout=timeout,
             dry_run=bool(args.dry_run),
             raw_prompt=raw_prompt,
+            assembly_mode=assembly_mode,
         )
         record["status"] = "error" if record.get("error") else "ok"
         return record
@@ -1293,7 +1480,7 @@ def run_grade(args: argparse.Namespace) -> int:
     timeout = grade_cfg.get("timeout_seconds", 300)
     rubric = getattr(args, "rubric", "socratic") or "socratic"
     pass_indicators = bool(getattr(args, "pass_indicators", False))
-    get_rubric_templates(rubric)
+    templates = get_rubric_templates(rubric)
 
     if not args.responses_file:
         raise ValueError("--responses-file is required.")
@@ -1306,6 +1493,23 @@ def run_grade(args: argparse.Namespace) -> int:
     if not rows:
         raise ValueError("Responses file is empty.")
 
+    rubric_template_sha256 = {
+        "judge_system": _sha256_str(templates["judge_system"]),
+        "judge_user": _sha256_str(templates["judge_user"]),
+    }
+    responses_sha256 = _file_sha256(responses_path)
+    fingerprint_payload = {
+        "mode": "dry_run" if args.dry_run else "live",
+        "responses_file_sha256": responses_sha256,
+        "ordered_sample_ids": [str(r.get("sample_id", "")).strip() for r in rows],
+        "judge_model": judge_model,
+        "rubric": rubric,
+        "rubric_template_sha256": rubric_template_sha256,
+        "pass_indicators": pass_indicators,
+        "timeout": timeout,
+    }
+    run_fingerprint = _canonical_sha256(fingerprint_payload)
+
     run_dir = responses_path.parent
     grade_dir = run_dir / "grades"
     grade_id = args.grade_id or dt.datetime.now(dt.UTC).strftime(
@@ -1313,9 +1517,13 @@ def run_grade(args: argparse.Namespace) -> int:
     ) + f"_{to_slug(judge_model)}"
 
     grade_run_dir = grade_dir / grade_id
+    meta_path = grade_run_dir / "grade_meta.json"
     if args.resume:
         if not grade_run_dir.exists():
             raise FileNotFoundError(f"Cannot resume: {grade_run_dir}")
+        _verify_resume_fingerprint(
+            meta_path, "grade", fingerprint_payload, run_fingerprint
+        )
     else:
         grade_run_dir.mkdir(parents=True, exist_ok=False)
 
@@ -1340,14 +1548,20 @@ def run_grade(args: argparse.Namespace) -> int:
         "grade_id": grade_id,
         "judge_model": judge_model,
         "rubric": rubric,
+        "rubric_template_sha256": rubric_template_sha256,
         "pass_indicators": pass_indicators,
+        "timeout": timeout,
         "responses_file": str(responses_path.resolve()),
+        "responses_file_sha256": responses_sha256,
         "total_rows": len(rows),
         "checkpoint_rows": len(checkpoint_ids),
         "remaining_rows": len(rows_to_grade),
+        "resumed": bool(args.resume),
         "dry_run": bool(args.dry_run),
+        "run_fingerprint": run_fingerprint,
+        "run_fingerprint_payload": fingerprint_payload,
     }
-    write_json(grade_run_dir / "grade_meta.json", meta)
+    write_json(meta_path, meta)
 
     total = len(rows)
     completed = len(checkpoint_ids)
@@ -1565,7 +1779,28 @@ def run_compare(args: argparse.Namespace) -> int:
         raise ValueError("--responses-file is required.")
 
     responses_path = pathlib.Path(args.responses_file)
+    if not responses_path.exists():
+        raise FileNotFoundError(f"Responses file not found: {responses_path}")
     rows = read_jsonl(responses_path)
+
+    normalized_pairs = [[str(p[0]), str(p[1])] for p in pairs]
+    rubric_template_sha256 = {
+        "compare_system": _sha256_str(templates["compare_system"]),
+        "compare_user": _sha256_str(templates["compare_user"]),
+    }
+    responses_sha256 = _file_sha256(responses_path)
+    fingerprint_payload = {
+        "mode": "dry_run" if args.dry_run else "live",
+        "responses_file_sha256": responses_sha256,
+        "ordered_sample_ids": [str(r.get("sample_id", "")).strip() for r in rows],
+        "pairs": normalized_pairs,
+        "judge_model": judge_model,
+        "rubric": rubric,
+        "rubric_template_sha256": rubric_template_sha256,
+        "pass_indicators": pass_indicators,
+        "timeout": timeout,
+    }
+    run_fingerprint = _canonical_sha256(fingerprint_payload)
 
     by_key: dict[tuple[str, str, int], dict[str, Any]] = {}
     run_indices_by_vt: dict[tuple[str, str], set[int]] = defaultdict(set)
@@ -1584,12 +1819,36 @@ def run_compare(args: argparse.Namespace) -> int:
     compare_dir = run_dir / "comparisons"
     compare_id = args.compare_id or dt.datetime.now(dt.UTC).strftime("%Y%m%d_%H%M%S")
     compare_run_dir = compare_dir / compare_id
-    compare_run_dir.mkdir(parents=True, exist_ok=True)
-
+    meta_path = compare_run_dir / "compare_meta.json"
     partial_path = compare_run_dir / "comparisons.partial.jsonl"
     final_path = compare_run_dir / "comparisons.jsonl"
+    resume = bool(getattr(args, "resume", False))
 
-    checkpoint_ids = load_checkpoint_ids(partial_path) if partial_path.exists() else set()
+    if resume:
+        if not compare_run_dir.exists():
+            raise FileNotFoundError(f"Cannot resume: {compare_run_dir}")
+        _verify_resume_fingerprint(
+            meta_path, "compare", fingerprint_payload, run_fingerprint
+        )
+    else:
+        existing_artifacts = [
+            p for p in (meta_path, partial_path, final_path) if p.exists()
+        ]
+        if existing_artifacts:
+            raise FileExistsError(
+                f"Compare directory already contains run artifacts: {compare_run_dir}. "
+                "Pass --resume to continue a compatible run, or choose a new --compare-id."
+            )
+        compare_run_dir.mkdir(parents=True, exist_ok=True)
+
+    checkpoint_ids: set[str] = set()
+    if resume:
+        checkpoint_source = partial_path if partial_path.exists() else final_path
+        if checkpoint_source.exists():
+            checkpoint_ids = load_checkpoint_ids(checkpoint_source)
+            if not partial_path.exists():
+                import shutil
+                shutil.copy2(checkpoint_source, partial_path)
 
     # Build comparison tasks
     text_ids = sorted({str(r.get("text_id", "")) for r in rows})
@@ -1629,6 +1888,27 @@ def run_compare(args: argparse.Namespace) -> int:
                     ),
                     "reasoning_type": row_a.get("reasoning_type", ""),
                 })
+
+    meta = {
+        "phase": "compare",
+        "compare_id": compare_id,
+        "judge_model": judge_model,
+        "rubric": rubric,
+        "rubric_template_sha256": rubric_template_sha256,
+        "pass_indicators": pass_indicators,
+        "timeout": timeout,
+        "pairs": normalized_pairs,
+        "responses_file": str(responses_path.resolve()),
+        "responses_file_sha256": responses_sha256,
+        "total_tasks": len(tasks) + len(checkpoint_ids),
+        "checkpoint_rows": len(checkpoint_ids),
+        "remaining_rows": len(tasks),
+        "resumed": resume,
+        "dry_run": bool(args.dry_run),
+        "run_fingerprint": run_fingerprint,
+        "run_fingerprint_payload": fingerprint_payload,
+    }
+    write_json(meta_path, meta)
 
     total = len(tasks) + len(checkpoint_ids)
     completed = len(checkpoint_ids)
@@ -2191,6 +2471,15 @@ def parse_args() -> argparse.Namespace:
         default=False,
         help="Send text_entry['text'] directly without prepending 'Formalize the following text:'.",
     )
+    collect.add_argument(
+        "--assembly-mode",
+        choices=list(VALID_ASSEMBLY_MODES),
+        default="current",
+        help=(
+            "Prompt assembly mode: 'current' (revision 2, unwraps outer markdown copy block "
+            "omitting wrapper H1 heading) or 'legacy' (revision 1-legacy, exact ebfbe86 replay)."
+        ),
+    )
     collect.add_argument("--dry-run", action="store_true")
     collect.add_argument("--resume", action="store_true")
     collect.add_argument("--fail-on-error", action="store_true", default=True)
@@ -2262,6 +2551,7 @@ def parse_args() -> argparse.Namespace:
         help="Include good_formalization_indicators as reference check in compare prompt.",
     )
     compare.add_argument("--dry-run", action="store_true")
+    compare.add_argument("--resume", action="store_true")
     compare.add_argument("--fail-on-error", action="store_true", default=True)
     compare.add_argument("--no-fail-on-error", dest="fail_on_error",
                          action="store_false")

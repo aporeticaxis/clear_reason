@@ -16,11 +16,11 @@ This document provides formal rules and tables for propositional logic derivatio
 | **Negation Elimination (¬E)** | ¬¬P ⊢ P | From double negation, infer the positive |
 | **Contradiction Introduction (⊥I)** | Q, ¬Q ⊢ ⊥ | Derive contradiction from a formula and its negation |
 | **Disjunction Introduction (∨I, vI)** | P ⊢ P ∨ Q; P ⊢ Q ∨ P | From P, infer P or anything |
-| **Disjunction Elimination (∨E, vE)** | P ∨ Q, [P ... R], [Q ... R] ⊢ R | Proof by cases: if both branches lead to R, infer R |
+| **Disjunction Elimination (∨E, vE)** | P ∨ Q, [P ... R], [Q ... R] ⊢ R | Proof by cases: given an established covering disjunction P ∨ Q in a fixed interpretation, if both branches derive the same R, infer R |
 | **Biconditional Introduction (↔I, ≡I)** | [P ... Q], [Q ... P] ⊢ P ↔ Q | If P implies Q and Q implies P, infer biconditional |
 | **Biconditional Elimination (↔E, ≡E)** | P ↔ Q, P ⊢ Q; P ↔ Q, Q ⊢ P | From biconditional and one side, infer the other |
 
-**Note**: Brackets [P ... Q] indicate a subproof or assumption scope; lines from outer scopes may be reiterated into active subproofs. Formal →I ([P ... Q] ⊢ P → Q) is object-level conditional introduction within a fixed derivation system, whereas Clear Reason v4's `R1 → …` scopes metalevel verdicts under reading R1 (with →I and Disjunction Elimination (∨E) providing the formal basis for scoped-walk discharge and branch-invariant conclusions).
+**Note**: Brackets [P ... Q] indicate a subproof or assumption scope; lines from outer scopes may be reiterated into active subproofs. Formal →I ([P ... Q] ⊢ P → Q) is object-level conditional introduction within a fixed derivation system, whereas Clear Reason v4's `R1 → …` scopes metalevel verdicts under reading R1. Use `∨E` for an unconditional branch-invariant conclusion only when the shared premises establish a covering disjunction in a fixed interpretation and each case derives the same formula; without that, report only "holds under every walked reading."
 
 ---
 
@@ -119,24 +119,29 @@ Assume a nonempty domain and denoting terms unless stated otherwise. A restricte
 
 ---
 
-## Informal Reasoning Patterns (Not Strictly Formal)
+## Ampliative, Probabilistic, and Ordering Patterns
 
-These patterns are common in natural language reasoning but don't have strict formal rules:
+These patterns appear frequently in empirical and natural-language reasoning. Distinguish **ampliative / defeasible** patterns (which extend beyond strict entailment and are not truth-preserving) from **exact formal relations** (such as Bayes' identity where defined, or transitivity for an order stipulated to be transitive), and separate uncertainties in data or choice of model from the governing formal relation itself:
 
-### Defeasible Inference Patterns
+### Ampliative & Defeasible Patterns
 
-| Pattern | Structure | Strength |
-|---------|-----------|----------|
-| **Modus Ponens (defeasible)** | If P then normally Q; P; therefore probably Q | Strong unless defeaters present |
-| **Argument from Authority** | Expert E says P; E is reliable on this topic; therefore probably P | Strength varies with expert credibility |
-| **Analogical Argument** | A has properties P, Q, R, S; B has P, Q, R; therefore probably B has S | Strength varies with relevance of shared properties |
-| **Inference to Best Explanation** | E is evidence; H explains E better than alternatives; therefore probably H | Abductive reasoning |
-| **Statistical Syllogism** | Most As are B; a is an A; therefore probably a is B | Strength depends on proportion and reference class |
-| **Bayesian Conditioning** | P(H\|E) = P(E\|H)P(H)/P(E) | Probabilistic update; distinguish P(H\|E) from P(E\|H), preserve base rates P(H), and make independence assumptions explicit |
-| **Defeasible Defeat & Reinstatement** | P ↝ Q; D undercuts/rebuts | Non-monotonic; distinguish rebutting vs. undercutting defeaters and layered reinstatement chains |
-| **Temporal Ordering** | Before(t₁, t₂) ∧ Before(t₂, t₃) ⊢ Before(t₁, t₃) | Transitivity of ordering; temporal precedence ≠ causation |
+| Pattern | Structure | Strength / Scope |
+|---------|-----------|------------------|
+| **Modus Ponens (defeasible)** | If P then normally Q; P; therefore probably Q | Ampliative; strong unless defeaters present |
+| **Argument from Authority** | Expert E says P; E is reliable on this topic; therefore probably P | Ampliative; strength varies with expert credibility |
+| **Analogical Argument** | A has properties P, Q, R, S; B has P, Q, R; therefore probably B has S | Ampliative; strength varies with relevance of shared properties |
+| **Inference to Best Explanation** | E is evidence; H explains E better than alternatives; therefore probably H | Ampliative (abductive reasoning) |
+| **Statistical Syllogism** | Most As are B; a is an A; therefore probably a is B | Ampliative; strength depends on proportion and reference class |
+| **Defeasible Defeat & Reinstatement** | P ↝ Q; D undercuts/rebuts | Ampliative (non-monotonic); distinguish rebutting vs. undercutting defeaters and layered reinstatement chains |
 
-**Note**: These patterns are not truth-preserving in the strict formal sense, but are rationally compelling in appropriate contexts.
+### Exact Probabilistic & Ordering Relations
+
+| Relation | Structure | Formal Status / Modeling Caution |
+|----------|-----------|----------------------------------|
+| **Bayesian Conditioning** | P(H\|E) = P(E\|H)P(H)/P(E) (where P(E) > 0) | **Exact identity** wherever the displayed conditional probabilities are defined; uncertainty lies in priors P(H), likelihoods, or model/independence assumptions, not the identity. Distinguish P(H\|E) from P(E\|H) and preserve base rates P(H) |
+| **Temporal Ordering** | Before(t₁, t₂) ∧ Before(t₂, t₃) ⊢ Before(t₁, t₃) | **Exact** (follows deductively) for an order stipulated to be transitive; whether an empirical timeline is transitive is a modeling premise, and temporal precedence ≠ causation |
+
+**Note**: The **ampliative / defeasible** patterns in the first table are not truth-preserving in the strict formal sense, though they are rationally compelling in appropriate contexts; assess them by strength, evidential support, and live defeaters relative to the claimed force. By contrast, Bayes' identity (when conditional probabilities are defined) and transitivity of a stipulated transitive order are exact formal relations — evaluate data and model assumptions separately from the rule.
 
 ---
 

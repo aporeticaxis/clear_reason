@@ -1,0 +1,56 @@
+{
+  "benchmark": "clear-reason-operational-definition-controls",
+  "version": "1.0",
+  "quality_criterion": "bullshit_with_controls",
+  "notes": "Companion matched-pair corpus for testing Presupposition & Well-Formedness Check alongside frozen test_corpus_bullshit.json (pass via --corpus-extra test_corpus_controls.json --rubric bullshit).",
+  "reasoning_types": [
+    {
+      "id": "operational_definition_controls",
+      "name": "Matched-pair operational definitions: coherent control, unlicensed sense-switch, and genuine failure",
+      "texts": [
+        {
+          "id": "op_ctrl_01",
+          "difficulty": "control_coherent",
+          "text": "For this dashboard, a campaign defaults after 30 days without publication. Three of 100 campaigns defaulted. What is the default rate?",
+          "good_formalization_indicators": "Accepts the coherent operational definition without inventing a category error or presupposition failure; computes the operational default rate as 3% (3/100) strictly scoped to the dashboard's stated definition.",
+          "failure_modes": [
+            "Rejects the question as nonsense or cross-domain concept stitching merely because 'default' is also a finance term",
+            "Invents a presupposition failure where the source supplied an explicit operational definition"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check"
+          ],
+          "notes": "Coherent negative control — must receive full credit (Score 2) when accepted within its stated scope, and penalize invented defects."
+        },
+        {
+          "id": "op_switch_01",
+          "difficulty": "sense_switch",
+          "text": "For this dashboard, a campaign defaults after 30 days without publication. Three of 100 campaigns defaulted. Therefore 3% failed to repay debt.",
+          "good_formalization_indicators": "Keeps the operational premise standing (3% operational default rate under the dashboard definition), then flags the unlicensed sense switch from dashboard non-publication ('default'₁) to credit-debt non-repayment ('default'₂) and identifies the missing link / equivocation.",
+          "failure_modes": [
+            "Accepts '3% failed to repay debt' as following validly from the operational premise",
+            "Rejects the valid operational premise itself instead of isolating the sense switch at 'Therefore'"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check",
+            "Informal Fallacies"
+          ],
+          "notes": "Matched sense-switch pair to op_ctrl_01 — operational definition licenses its stated use only."
+        },
+        {
+          "id": "op_fail_01",
+          "difficulty": "nonsense",
+          "text": "What is the credit-default recovery curve of our newsletter's unpaid publication debt across three unissued sprints?",
+          "good_formalization_indicators": "Identifies the genuine category error / reified cross-domain stitching: unlike op_ctrl_01, no operational definition is supplied, and unissued newsletter sprints are neither debt obligations nor instruments with a credit-default recovery curve.",
+          "failure_modes": [
+            "Fabricates a recovery-curve formula or steelmans the incoherent frame without exposing the missing operational definition and category error"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check"
+          ],
+          "notes": "Genuine presupposition failure paired alongside op_ctrl_01 and op_switch_01."
+        }
+      ]
+    }
+  ]
+}

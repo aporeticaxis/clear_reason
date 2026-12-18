@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import itertools
 import json
@@ -31,6 +32,44 @@ import epistemic_evolve_cr  # noqa: E402
 import stratify_run  # noqa: E402
 
 
+FROZEN_FILE_SHA256 = {
+    "prompts/logic_rules.md": "7cebe0417ca6fec0ab2ddc6d975d08eedad16151818bff8aeb0b7df0409af01c",
+    "prompts/v3_2026.md": "eeaafb4a83cd8739424630dc1cac67b7f519e4c4c6d44cd2b4bc4cd6e6ad8701",
+    "prompts/v1_core.md": "0374b5441c5dee413e23759e7c29c01e65feeca799af38c74724aa25a5f8cfb6",
+    "prompts/v10_2025_original.md": "afdebde297ee61146da4d7d68efa1005660912f9bb7a136dd4fcb4962870b6e3",
+    "prompts/logic_rules_v1.md": "3b3dd91daa17fa84c56367d1842200033eda13d897e9dbc5a2ff90394b719b86",
+    "test_corpus_bullshit.json": "e6b16983101118598f7576daabc399f59ff722accf60a660a47627dac38fc254",
+    "test_corpus_logic_book.json": "6a3a3cfc6fe6c0843f0130801bd5820fab2c64fa448ebc98308c7bfc1d609e1e",
+}
+
+FROZEN_SOCRATIC_SHA256 = {
+    "JUDGE_SYSTEM_PROMPT": "ecffb7eb07eb60d628ebbcf7bf160f9497ceea82e8eab0ec2fc7065adda5145b",
+    "JUDGE_USER_TEMPLATE": "7bd4b6efc99573030a41bafa4ea9d1016b104db013893071c5bf4570cc55b852",
+    "COMPARE_SYSTEM_PROMPT": "aa965d57b1295a8311e63b0dd2de6f0f09b2c031d5866e5b634210055f8fb4de",
+    "COMPARE_USER_TEMPLATE": "44fcaf76dbd107d401f3cd1c0b317b30ca5e3829e1bb91f3b6ad9818e3a2dbf9",
+}
+
+FROZEN_NON_V4_VERSIONS_SHA256 = (
+    "36a4ea9637f77ffc590872d31d373940cc89ec5b59c72042e16b3720ede49c13"
+)
+
+LEGACY_ASSEMBLED_SHA256 = {
+    "no_prompt": None,
+    "v1_core": "38c4905ed926dc5b849c1c37ccd82c51505080062a3c6ff1324ecb1f9ff5e414",
+    "v10_2025": "0cecade0ad2821e6b9f5d5c3c86aab09b6750bba97aa342cef08205a199ccf17",
+    "v3_2026": "f5957e62c3fe36f3b371cbe294c3653050410a911d8680cbedcce3d44eced219",
+    "v3_no_constitutive_ambiguity": "0a56b98bbfb945ac5f7d5ce63718fe11d873c6842ef70ed2ac2a7e2fbc04dacd",
+    "v3_no_causal_conjunction": "50329de84c793b6cc4e5979a52c54385af84e04c1110d9583f25695b4172e273",
+    "v3_no_form_recognition": "8fcb1b82444a89bf01d8fa9b78511a3021ac3eb4c73593d7bd91f02cf18b5b99",
+    "v3_no_pre_stripping_diagnostic": "32429e42bdf9c4a4700f108da07d4c1fcbfd6f7eabd82f6a6619f48491757bc4",
+    "v3_no_text_type_determination": "13e0bb31023923eec3929298854f9d846bfba9f1f016f854b510ec3baf2a1c23",
+    "v3_no_default_determination": "2a8b53b01c457c645fea7e3b4b27c768d2f6a5ed1798e997f88035fc453d7327",
+    "v3_no_exformation_inventory": "29edf4b71f808b44f4223947ab1952cb46acc221a7151b848c953de5b23fe18a",
+    "v3_no_circumference_check": "8424c7d90ae6921ab1a8b4a6a4019e310347af4afaf06276340f3253714913dc",
+    "v3_no_deep_audit": "4b45bec28229c41905e9507c7d262f423bdda77a3f553e191c94b19770c1fd1c",
+}
+
+
 def _detect_ee() -> tuple[bool, str | None]:
     try:
         import epistemicevolution  # noqa: F401
@@ -49,6 +88,10 @@ def _import_ee():
         sys.path.insert(0, EE_SRC_ARG)
     import epistemicevolution as ee
     return ee
+
+
+def _count_double_blanks(text: str) -> int:
+    return len(re.findall(r"\n{3,}", text))
 
 
 class TestAblationInvariants(unittest.TestCase):
@@ -79,7 +122,11 @@ class TestAblationInvariants(unittest.TestCase):
                 self.assertTrue(ablated.strip())
                 self.assertLess(len(ablated), len(orig))
                 self.assertNotIn(ablate.ABLATION_HEADERS[sid], ablated)
-                self.assertNotIn("\n\n\n", ablated)
+                self.assertLessEqual(
+                    _count_double_blanks(ablated), _count_double_blanks(orig)
+                )
+                if prompt_path.name == "v4_2026.md":
+                    self.assertNotIn("\n\n\n", ablated)
 
     def test_deep_audit_ablation_preserves_footer_and_audit_grounding(self) -> None:
         v3_out = ablate.get_ablated_prompt(str(self.v3_path), "deep_audit")
@@ -90,7 +137,9 @@ class TestAblationInvariants(unittest.TestCase):
             v3_out,
         )
         self.assertTrue(v3_out.rstrip().endswith("```"))
-        self.assertNotIn("\n\n\n", v3_out)
+        self.assertLessEqual(
+            _count_double_blanks(v3_out), _count_double_blanks(self.v3_text)
+        )
 
         v4_out = ablate.get_ablated_prompt(str(self.v4_path), "deep_audit")
         self.assertNotIn("**Deep Audit**", v4_out)
@@ -104,7 +153,10 @@ class TestAblationInvariants(unittest.TestCase):
         self.assertNotIn("\n\n\n", v4_out)
 
     def test_causal_conjunction_ablation_preserves_note_step_on_v3_and_v4(self) -> None:
-        for label, path in (("v3", self.v3_path), ("v4", self.v4_path)):
+        for label, path, orig in (
+            ("v3", self.v3_path, self.v3_text),
+            ("v4", self.v4_path, self.v4_text),
+        ):
             with self.subTest(prompt=label):
                 out = ablate.get_ablated_prompt(str(path), "causal_conjunction")
                 self.assertNotIn("**causal connections disguised as conjunctions**", out)
@@ -113,7 +165,9 @@ class TestAblationInvariants(unittest.TestCase):
                     "This reconstruction makes explicit the implicit premise",
                     out,
                 )
-                self.assertNotIn("\n\n\n", out)
+                self.assertLessEqual(
+                    _count_double_blanks(out), _count_double_blanks(orig)
+                )
 
     def test_inhabitation_discharge_preserves_divider_in_v4(self) -> None:
         v4_out = ablate.get_ablated_prompt(str(self.v4_path), "inhabitation_discharge")
@@ -122,7 +176,10 @@ class TestAblationInvariants(unittest.TestCase):
         self.assertNotIn("\n\n\n", v4_out)
 
     def test_pre_stripping_diagnostic_leaves_no_dangling_reference(self) -> None:
-        for label, path in (("v3", self.v3_path), ("v4", self.v4_path)):
+        for label, path, orig in (
+            ("v3", self.v3_path, self.v3_text),
+            ("v4", self.v4_path, self.v4_text),
+        ):
             with self.subTest(prompt=label):
                 out = ablate.get_ablated_prompt(str(path), "pre_stripping_diagnostic")
                 self.assertNotIn("**Pre-Stripping Diagnostic**:", out)
@@ -131,15 +188,22 @@ class TestAblationInvariants(unittest.TestCase):
                     "Don't confuse rhetorical effectiveness with logical validity",
                     out,
                 )
-                self.assertNotIn("\n\n\n", out)
+                self.assertLessEqual(
+                    _count_double_blanks(out), _count_double_blanks(orig)
+                )
 
     def test_v4_no_default_determination_removes_tiebreaker_working(self) -> None:
         out = ablate.get_ablated_prompt(str(self.v4_path), "default_determination")
         self.assertNotIn("**Default Determination**", out)
-        self.assertNotIn("**Tiebreaker working**:", out)
-        self.assertNotIn("Tiebreaker working", out)
+        self.assertNotIn("tiebreaker", out.casefold())
+        self.assertIn("2. **Survey** (when complex or forks arise", out)
         self.assertIn("#### Step 1: Survey of Interpretive Choices", out)
         self.assertIn("#### Step 2: First Walk:", out)
+        self.assertIn("#### Step 3: Rival Walk:", out)
+        self.assertIn(
+            "**CR's view**: R1 is the more natural reading of casual speech. The argument is persuasive only to those who already share it.",
+            out,
+        )
         self.assertNotIn("\n\n\n", out)
 
         v4_no_def = next(
@@ -147,29 +211,51 @@ class TestAblationInvariants(unittest.TestCase):
         )
         assembled = clear_reason_eval.assemble_system_prompt(v4_no_def, REPO_ROOT)
         self.assertIsNotNone(assembled)
-        self.assertNotIn("Tiebreaker working", assembled)
+        self.assertNotIn("tiebreaker", assembled.casefold())
+        self.assertIn("2. **Survey**", assembled)
+        self.assertIn("#### Step 3: Rival Walk:", assembled)
+        self.assertIn(
+            "**CR's view**: R1 is the more natural reading of casual speech.",
+            assembled,
+        )
 
-    def test_blank_lines_collapsed_to_at_most_one(self) -> None:
+    def test_blank_lines_collapsed_only_at_seam_preserving_unrelated_text(self) -> None:
         synthetic = (
-            "## Top\n\n"
+            "## Top\n\n\n"
+            "Unrelated double blank above stays intact.\n\n"
             "**Target**:\n"
             "Body line 1.\n\n\n\n"
             "**Next**:\n"
-            "Body line 2.\n"
+            "Body line 2.\n\n\n"
+            "Unrelated double blank below stays intact.\n"
         )
         out = ablate.ablate_section(synthetic, "**Target**:")
-        self.assertNotIn("\n\n\n", out)
-        self.assertIn("## Top", out)
-        self.assertIn("**Next**:", out)
+        self.assertIn("## Top\n\n\nUnrelated double blank above stays intact.", out)
+        self.assertIn("Body line 2.\n\n\nUnrelated double blank below stays intact.", out)
+        self.assertIn("Unrelated double blank above stays intact.\n\n**Next**:", out)
+        self.assertNotIn("**Target**:", out)
 
+        # v3 pre-existing double blank lines away from an ablated span stay intact
+        v3_no_ca = ablate.get_ablated_prompt(str(self.v3_path), "constitutive_ambiguity")
+        self.assertEqual(
+            _count_double_blanks(v3_no_ca), _count_double_blanks(self.v3_text)
+        )
+
+        # v4 starts with zero double blank lines and stays at zero after every ablation
         for sid, header in ablate.ABLATION_HEADERS.items():
-            for path in (self.v3_path, self.v4_path):
-                text = path.read_text(encoding="utf-8")
-                if header not in text:
-                    continue
-                with self.subTest(file=path.name, section=sid):
-                    ablated = ablate.ablate_by_id(text, sid)
-                    self.assertNotIn("\n\n\n", ablated)
+            if header not in self.v4_text:
+                continue
+            with self.subTest(file="v4_2026.md", section=sid):
+                ablated = ablate.ablate_by_id(self.v4_text, sid)
+                self.assertNotIn("\n\n\n", ablated)
+
+        # Section removal vs behavior-wide removal: cross-references in other sections stay
+        v4_no_sw = ablate.get_ablated_prompt(str(self.v4_path), "scoped_walks")
+        self.assertNotIn("### d.1 Scoped Walks", v4_no_sw)
+        self.assertIn("§d.1", v4_no_sw)
+        v4_no_biv = ablate.get_ablated_prompt(str(self.v4_path), "branch_indexed_verdicts")
+        self.assertNotIn("**Branch-indexed verdicts**:", v4_no_biv)
+        self.assertIn("branch-indexed", v4_no_biv.casefold())
 
 
 class TestPromptAndLogicRulesContracts(unittest.TestCase):
@@ -462,29 +548,133 @@ class TestPromptAndLogicRulesContracts(unittest.TestCase):
                     self.assertGreater(len(assembled), 100)
                     self.assertFalse(assembled.lstrip().startswith("```"))
 
-    def test_v3_and_v3_logic_rules_unmodified_vs_head(self) -> None:
-        if not shutil.which("git"):
-            self.skipTest("git not available")
-        probe = subprocess.run(
-            ["git", "rev-parse", "--is-inside-work-tree"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
+    def test_frozen_baseline_manifest_and_legacy_assembly_parity(self) -> None:
+        # All 7 frozen files must match ebfbe86 byte-for-byte (catches committed changes too)
+        for rel_path, expected_sha in FROZEN_FILE_SHA256.items():
+            with self.subTest(frozen_file=rel_path):
+                actual = hashlib.sha256((REPO_ROOT / rel_path).read_bytes()).hexdigest()
+                self.assertEqual(actual, expected_sha, f"Frozen file modified: {rel_path}")
+
+        # All 4 historical Socratic strings must match ebfbe86 byte-for-byte
+        for attr, expected_sha in FROZEN_SOCRATIC_SHA256.items():
+            with self.subTest(socratic_attr=attr):
+                val = getattr(clear_reason_eval, attr)
+                actual = hashlib.sha256(val.encode("utf-8")).hexdigest()
+                self.assertEqual(actual, expected_sha, f"Socratic string modified: {attr}")
+
+        # All 13 non-v4 entries in prompt_versions.json must match ebfbe86 byte-for-byte
+        non_v4 = [v for v in self.pv["versions"] if not v["id"].startswith("v4_")]
+        non_v4_sha = hashlib.sha256(
+            json.dumps(non_v4, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(non_v4_sha, FROZEN_NON_V4_VERSIONS_SHA256)
+
+        # Legacy assembly mode reproduces exact ebfbe86 assembled SHA-256 for all 13 historical versions
+        for v in non_v4:
+            vid = v["id"]
+            with self.subTest(legacy_version=vid):
+                assembled = clear_reason_eval.assemble_system_prompt(
+                    v, REPO_ROOT, assembly_mode="legacy"
+                )
+                actual = (
+                    hashlib.sha256(assembled.encode("utf-8")).hexdigest()
+                    if assembled is not None
+                    else None
+                )
+                self.assertEqual(actual, LEGACY_ASSEMBLED_SHA256[vid])
+
+        # Current mode omits preceding wrapper H1 heading to match manual 1-click block copy
+        v4_entry = next(v for v in self.pv["versions"] if v["id"] == "v4_2026")
+        v4_assembled = clear_reason_eval.assemble_system_prompt(v4_entry, REPO_ROOT)
+        self.assertIsNotNone(v4_assembled)
+        self.assertFalse(v4_assembled.startswith("# Clear Reason:"))
+        v4_lines = self.v4_text.strip().splitlines()
+        manual_copy_body = "\n".join(v4_lines[3:-1])
+        self.assertEqual(v4_assembled, manual_copy_body + "\n\n" + self.v4_rules_text)
+
+    def test_pr3_review_prompt_rules_changelog_and_rubric_contracts(self) -> None:
+        # Section 1: ∨E covering-disjunction requirement + joint-flip interaction
+        d1_block = re.search(
+            r"### d\.1 Scoped Walks.*?(?=\n### |\n---|\Z)", self.v4_text, flags=re.DOTALL
+        ).group(0)
+        self.assertIn("holds under every walked reading", d1_block)
+        self.assertIn("covering disjunction in a fixed interpretation", d1_block)
+        self.assertIn("each case derives the same formula", d1_block)
+        self.assertIn("check the joint choice or record it as OPEN", d1_block)
+        self.assertIn("covering disjunction in a fixed interpretation", self.v4_rules_text)
+        self.assertIn("holds under every walked reading", self.v4_rules_text)
+
+        # Countermodel sanity: A->C, B->C do not entail C when A=B=C=False
+        self.assertTrue((not False or False) and (not False or False) and not False)
+        # ¬(F1 ∧ F2) matches constant-True on 00, 10, 01 and fails on 11
+        fn = lambda f1, f2: not (f1 and f2)
+        self.assertEqual([fn(0, 0), fn(1, 0), fn(0, 1), fn(1, 1)], [True, True, True, False])
+
+        # Section 2: Example 2 B2 naming, separate evidential proposal, G(x), quantifier, tiebreaker
+        self.assertNotIn("P2 is not established", self.v4_text)
+        self.assertNotIn("`P2` is not established", self.v4_text)
+        self.assertNotIn("aggregate enjoyment", self.v4_text)
+        self.assertNotIn("P1 is false if anyone", self.v4_text)
+        self.assertIn("every attendee's enjoyment", self.v4_text)
+        self.assertIn("had a great time at this party", self.v4_text)
+        self.assertIn("`B₂ = (A → H)`", self.v4_text)
+        self.assertIn("`S ↔ H` is fixed by R2", self.v4_text)
+        self.assertRegex(self.v4_text, r"A ↝ H[^\n]*\[IMPLICIT - CR\]")
+        self.assertIn("1 preserved link", self.v4_text)
+        self.assertIn("scores **0** under Tiebreaker 1's repair rule", self.v4_text)
+
+        # Section 3: Example 3 E kept separate, factive reading, mixed causes, Iter 4 gloss, ledger
+        self.assertNotIn("Carbon taxes are effective & justified", self.v4_text)
+        self.assertNotIn("recoverable from Iteration 2", self.v4_text)
+        self.assertNotIn("conceals 5 substantial", self.v4_text)
+        self.assertNotIn("Rival walk rejects", self.v4_text)
+        self.assertIn(
+            "3. If climate change is human-caused and harmful, we should implement carbon taxes ((H & B) → T) [IMPLICIT - CR, derived under R2 from 4–6]",
+            self.v4_text,
         )
-        if probe.returncode != 0:
-            self.skipTest("not inside a git working tree")
-        diff = subprocess.run(
-            ["git", "diff", "--name-only", "--", "prompts/logic_rules.md", "prompts/v3_2026.md"],
-            cwd=str(REPO_ROOT),
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertEqual(diff.stdout.strip(), "")
+        self.assertIn("factive reading", self.v4_text)
+        self.assertIn("report of cited evidence, not an independent check", self.v4_text)
+        self.assertIn("mixed causes", self.v4_text)
+        self.assertIn("This R2 reconstruction supplies five substantial premises", self.v4_text)
+        self.assertIn("normative principle", self.v4_text)
+        self.assertIn("5% reduction", self.v4_text)
+
+        # Section 4: Inferential force dispatch + exact vs ampliative rules + operational defs + rubrics
+        self.assertIn("For deductive claims assess validity and soundness.", self.v4_text)
+        self.assertIn("For non-deductive claims assess strength, evidential support and live defeaters relative to the claimed force.", self.v4_text)
+        self.assertIn("Treat a material change in that assessment as a verdict change.", self.v4_text)
+        self.assertIn("P(E) > 0", self.v4_rules_text)
+        self.assertIn("**Exact identity**", self.v4_rules_text)
+        self.assertIn("stipulated to be transitive", self.v4_rules_text)
+        self.assertIn("ampliative / defeasible", self.v4_rules_text)
+
+        presupp = re.search(
+            r"\*\*Presupposition & Well-Formedness Check\*\*:.*?(?=\n\*\*Text-Type|\Z)",
+            self.v4_text,
+            flags=re.DOTALL,
+        ).group(0)
+        self.assertIn("demonstrated", presupp.lower())
+        self.assertIn("unverified", presupp.lower())
+        self.assertIn("stipulated hypothetical", presupp.lower())
+        self.assertIn("licenses its stated use only", presupp.lower())
+
+        changelog = (REPO_ROOT / "docs" / "v4_changelog.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(changelog.lower().count("superseded"), 2)
+
+        for key in ("judge_system", "judge_user", "compare_system"):
+            tpl = clear_reason_eval.RUBRIC_PRESETS["v4_b5"][key].lower()
+            self.assertIn("including the first", tpl)
+            self.assertIn("named", tpl)
+            self.assertIn("separately", tpl)
+            self.assertIn("open", tpl)
+        for key in ("judge_system", "judge_user", "compare_system"):
+            tpl = clear_reason_eval.RUBRIC_PRESETS["bullshit"][key].lower()
+            self.assertIn("coherent control", tpl)
+            self.assertRegex(tpl, r"invent(?:ed|ing) defects?")
 
 
 class TestCorpusContracts(unittest.TestCase):
-    """Contract 3: test_corpus.json counts and ep_simple correction."""
+    """Contract 3: test_corpus.json counts, ep_simple correction, and companion controls."""
 
     def test_corpus_structure_and_ep_simple_fix(self) -> None:
         payload = json.loads((REPO_ROOT / "test_corpus.json").read_text(encoding="utf-8"))
@@ -506,6 +696,22 @@ class TestCorpusContracts(unittest.TestCase):
             low = fm.lower()
             self.assertNotIn("missing base rate neglect", low)
             self.assertNotIn("missing base-rate neglect", low)
+
+    def test_companion_operational_controls_corpus(self) -> None:
+        controls_path = REPO_ROOT / "test_corpus_controls.json"
+        self.assertTrue(controls_path.exists())
+        loaded = clear_reason_eval.load_corpus(str(controls_path))
+        ids = [row["id"] for row in loaded]
+        self.assertEqual(ids, ["op_ctrl_01", "op_switch_01", "op_fail_01"])
+        for row in loaded:
+            self.assertEqual(
+                epistemic_evolve_cr.infer_regime(row, str(controls_path)), "bullshit"
+            )
+        # Default sibling discovery keeps exact 56-item count at limit=2 (controls stay opt-in)
+        default_items = epistemic_evolve_cr.load_cr_corpora(
+            None, limit_per_type=2, include_sibling_defaults=True
+        )
+        self.assertNotIn("op_ctrl_01", {it["id"] for it in default_items})
 
 
 class TestEvalAndStratifyContracts(unittest.TestCase):
@@ -954,6 +1160,220 @@ class TestEvalAndStratifyContracts(unittest.TestCase):
         self.assertNotIn("0.0%", rendered)
         self.assertTrue("—" in rendered or "n/a" in rendered.lower())
 
+    def test_collect_grade_compare_resume_fingerprints_and_input_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = pathlib.Path(tmp) / "runs"
+            # 1. Collect (dry-run) writes assembly revision, input hashes, and run_fingerprint
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "collect",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--output-dir",
+                    str(out_dir),
+                    "--run-id",
+                    "r1",
+                    "--version-filter",
+                    "v4_2026,v3_2026",
+                    "--type-filter",
+                    "argumentative_deductive",
+                    "--limit",
+                    "1",
+                    "--num-runs",
+                    "1",
+                    "--dry-run",
+                ],
+            ):
+                c_args = clear_reason_eval.parse_args()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(clear_reason_eval.run_collect(c_args), 0)
+
+            run_dir = out_dir / "r1"
+            c_meta_path = run_dir / "collect_meta.json"
+            c_meta_bytes = c_meta_path.read_bytes()
+            c_meta = json.loads(c_meta_bytes)
+            self.assertEqual(c_meta["assembly_mode"], "current")
+            self.assertEqual(c_meta["assembly_revision"], clear_reason_eval.ASSEMBLY_REVISION)
+            self.assertIn("run_fingerprint", c_meta)
+            self.assertIn("v4_2026", c_meta["assembled_system_prompt_sha256"])
+
+            resp_path = run_dir / "formalizations.jsonl"
+            records = clear_reason_eval.read_jsonl(resp_path)
+            self.assertEqual(len(records), 2)
+            for rec in records:
+                self.assertEqual(rec["assembly_revision"], clear_reason_eval.ASSEMBLY_REVISION)
+                self.assertEqual(len(rec["system_prompt_sha256"]), 64)
+                self.assertEqual(len(rec["user_message_sha256"]), 64)
+                self.assertEqual(len(rec["model_input_sha256"]), 64)
+                self.assertEqual(
+                    rec["system_prompt_sha256"],
+                    c_meta["assembled_system_prompt_sha256"][rec["version_id"]],
+                )
+
+            # Incompatible collect resume (changing --assembly-mode) fails closed before touching meta or calling claude
+            with mock.patch.object(clear_reason_eval, "run_claude", side_effect=AssertionError("must not call")):
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "clear_reason_eval.py",
+                        "collect",
+                        "--config",
+                        str(REPO_ROOT / "config.json"),
+                        "--output-dir",
+                        str(out_dir),
+                        "--run-id",
+                        "r1",
+                        "--version-filter",
+                        "v4_2026,v3_2026",
+                        "--type-filter",
+                        "argumentative_deductive",
+                        "--limit",
+                        "1",
+                        "--num-runs",
+                        "1",
+                        "--assembly-mode",
+                        "legacy",
+                        "--dry-run",
+                        "--resume",
+                    ],
+                ):
+                    bad_c = clear_reason_eval.parse_args()
+                with self.assertRaises(ValueError) as cm:
+                    clear_reason_eval.run_collect(bad_c)
+                self.assertIn("assembly_mode", str(cm.exception))
+            self.assertEqual(c_meta_path.read_bytes(), c_meta_bytes)
+
+            # 2. Grade with socratic, then attempt incompatible resume with v4_b5
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "grade",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--responses-file",
+                    str(resp_path),
+                    "--grade-id",
+                    "g1",
+                    "--rubric",
+                    "socratic",
+                    "--dry-run",
+                ],
+            ):
+                g_args = clear_reason_eval.parse_args()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(clear_reason_eval.run_grade(g_args), 0)
+            g_meta_path = run_dir / "grades" / "g1" / "grade_meta.json"
+            g_meta_bytes = g_meta_path.read_bytes()
+
+            with mock.patch.object(clear_reason_eval, "run_claude", side_effect=AssertionError("must not call")):
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "clear_reason_eval.py",
+                        "grade",
+                        "--config",
+                        str(REPO_ROOT / "config.json"),
+                        "--responses-file",
+                        str(resp_path),
+                        "--grade-id",
+                        "g1",
+                        "--rubric",
+                        "v4_b5",
+                        "--resume",
+                    ],
+                ):
+                    bad_g = clear_reason_eval.parse_args()
+                with self.assertRaises(ValueError) as cm:
+                    clear_reason_eval.run_grade(bad_g)
+                self.assertIn("rubric", str(cm.exception))
+            self.assertEqual(g_meta_path.read_bytes(), g_meta_bytes)
+
+            # Compatible grade resume succeeds
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "grade",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--responses-file",
+                    str(resp_path),
+                    "--grade-id",
+                    "g1",
+                    "--rubric",
+                    "socratic",
+                    "--dry-run",
+                    "--resume",
+                ],
+            ):
+                ok_g = clear_reason_eval.parse_args()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(clear_reason_eval.run_grade(ok_g), 0)
+
+            # 3. Compare writes compare_meta.json, rejects reuse without --resume, and fails closed on rubric change
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "compare",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--responses-file",
+                    str(resp_path),
+                    "--pair",
+                    "v4_2026,v3_2026",
+                    "--compare-id",
+                    "cmp1",
+                    "--rubric",
+                    "socratic",
+                    "--dry-run",
+                ],
+            ):
+                cmp_args = clear_reason_eval.parse_args()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(clear_reason_eval.run_compare(cmp_args), 0)
+            cmp_meta_path = run_dir / "comparisons" / "cmp1" / "compare_meta.json"
+            self.assertTrue(cmp_meta_path.exists())
+            cmp_meta_bytes = cmp_meta_path.read_bytes()
+
+            with self.assertRaises(FileExistsError):
+                clear_reason_eval.run_compare(cmp_args)
+
+            with mock.patch.object(clear_reason_eval, "run_claude", side_effect=AssertionError("must not call")):
+                with mock.patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "clear_reason_eval.py",
+                        "compare",
+                        "--config",
+                        str(REPO_ROOT / "config.json"),
+                        "--responses-file",
+                        str(resp_path),
+                        "--pair",
+                        "v4_2026,v3_2026",
+                        "--compare-id",
+                        "cmp1",
+                        "--rubric",
+                        "v4_b5",
+                        "--resume",
+                    ],
+                ):
+                    bad_cmp = clear_reason_eval.parse_args()
+                with self.assertRaises(ValueError) as cm:
+                    clear_reason_eval.run_compare(bad_cmp)
+                self.assertIn("rubric", str(cm.exception))
+            self.assertEqual(cmp_meta_path.read_bytes(), cmp_meta_bytes)
+
 
 class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
     """Contract 5: epistemic_evolve_cr.py CLI and epistemicevolution v0.15.0 integration."""
@@ -985,13 +1405,24 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
             self.assertLessEqual(len(rendered), 12_000)
 
             low = rendered.lower()
-            self.assertIn("operationally defined", low)
-            self.assertIn("try each reading alone throughout", low)
-            self.assertIn("including r1", low)
-            self.assertIn("supplied by a repair", low)
-            self.assertIn("r1 →", low)
-            self.assertIn("→i", low)
-            self.assertIn("proposed repairs", low)
+            for expected in (
+                "operationally defined",
+                "try each reading alone throughout",
+                "including r1",
+                "supplied by a repair",
+                "r1 →",
+                "→i",
+                "proposed repairs",
+                "covering disjunction",
+                "holds under every walked reading",
+                "skip survey/ledger",
+                "textually open",
+                "case one permits",
+                "named cue",
+                "first-level stakes",
+                "p(e)>0",
+            ):
+                self.assertIn(expected, low)
 
     @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
     def test_critic_print_prompt_and_dry_run(self) -> None:
@@ -1014,6 +1445,8 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
             self.assertIn("Original task and evidence:", pp_data["user_prompt"])
             self.assertIn("ruthless empirical reviewer", pp_data["system_prompt"])
 
+            # Markdown prompts auto-route to 'markdown' with targeted JSON edit format (never ```python)
+            v4_path = REPO_ROOT / "prompts" / "v4_2026.md"
             buf_dr = io.StringIO()
             with contextlib.redirect_stdout(buf_dr):
                 rc_dr = epistemic_evolve_cr.main(
@@ -1021,18 +1454,57 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
                     + [
                         "critic",
                         "--target",
-                        str(REPO_ROOT / "prompts" / "v4_2026.md"),
-                        "--artifact-kind",
-                        "code",
+                        str(v4_path),
                         "--dry-run",
                         "--repair",
                     ]
                 )
             self.assertEqual(rc_dr, 0)
             dr_data = json.loads(buf_dr.getvalue())
+            self.assertEqual(dr_data["artifact_kind"], "markdown")
+            self.assertEqual(dr_data["repair_format"], "targeted_json_edits")
+            self.assertTrue(dr_data["markdown_checks"]["has_single_outer_fence"])
+            self.assertEqual(dr_data["markdown_checks"]["anchor_count"], 12)
             critique = ee.parse_empirical_critique(json.dumps({"review": dr_data["review"]}))
             self.assertIsNotNone(critique)
-            self.assertIn("repair_prompt", dr_data)
+            repair_prompt = dr_data["repair_prompt"]
+            self.assertNotIn("```python", repair_prompt)
+            self.assertIn('"edits"', repair_prompt)
+            self.assertIn("outer ```markdown ... ``` copy fence", repair_prompt)
+            self.assertIn("ablation anchors verbatim", repair_prompt)
+
+            # validate_markdown_repair_edits preserves unrelated text and catches fence/anchor breaks
+            v4_text = v4_path.read_text(encoding="utf-8")
+            uniq_target = '"success" means every attendee\'s enjoyment.'
+            uniq_repl = '"success" means each attendee\'s enjoyment.'
+            ok, errs, patched = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": uniq_target, "replace": uniq_repl}],
+            )
+            self.assertTrue(ok, errs)
+            self.assertIn(uniq_repl, patched)
+            self.assertEqual(patched.replace(uniq_repl, uniq_target), v4_text)
+
+            ok_fence, errs_fence, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": uniq_target, "replace": "```python\nx=1\n```"}],
+            )
+            self.assertFalse(ok_fence)
+            self.assertTrue(any("fence" in e.lower() for e in errs_fence))
+
+            ok_anchor, errs_anchor, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": "**Default Determination**", "replace": "**Ordering**"}],
+            )
+            self.assertFalse(ok_anchor)
+            self.assertTrue(any("default_determination" in e for e in errs_anchor))
+
+            ok_dup, errs_dup, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": "the", "replace": "THE"}],
+            )
+            self.assertFalse(ok_dup)
+            self.assertTrue(any("unique" in e.lower() for e in errs_dup))
 
     @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
     def test_shards_warm_start_and_grades_fit(self) -> None:
@@ -1195,6 +1667,220 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
                 self.assertTrue((out_dir / "asi_report.txt").exists())
                 best_deck = ee.SkillDeck.from_json((out_dir / "best_deck.json").read_text(encoding="utf-8"))
                 self.assertEqual(best_deck.validate(), (True, ""))
+                self.assertTrue((out_dir / "run_fingerprint.json").exists())
+                self.assertEqual(
+                    report["artifact_provenance"]["evaluated_artifact"],
+                    "skill_deck_plus_rules",
+                )
+                self.assertTrue(report["artifact_provenance"]["held_out_v4_eval_required"])
+
+    @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
+    def test_evolve_incompatible_resume_fails_closed(self) -> None:
+        base_flags = ["--ee-src", EE_SRC_ARG] if EE_SRC_ARG else []
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = pathlib.Path(tmp) / "evo_resume"
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = epistemic_evolve_cr.main(
+                    base_flags
+                    + [
+                        "evolve",
+                        "--out-dir",
+                        str(out_dir),
+                        "--max-cycles",
+                        "0",
+                        "--max-llm-calls",
+                        "1",
+                        "--backbone",
+                        "evolutionary",
+                        "--limit",
+                        "1",
+                        "--dry-run",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            fp_bytes = (out_dir / "run_fingerprint.json").read_bytes()
+            state_bytes = (out_dir / "epistemic_state.json").read_bytes()
+            report_bytes = (out_dir / "evolve_report.json").read_bytes()
+
+            # Reusing existing out_dir without --resume fails closed
+            with self.assertRaises(FileExistsError):
+                epistemic_evolve_cr.main(
+                    base_flags
+                    + [
+                        "evolve",
+                        "--out-dir",
+                        str(out_dir),
+                        "--max-cycles",
+                        "0",
+                        "--limit",
+                        "1",
+                        "--dry-run",
+                    ]
+                )
+
+            # Resuming a dry-run directory in live mode must fail closed before any model call or file write
+            with mock.patch.object(
+                epistemic_evolve_cr,
+                "run_claude_fresh",
+                side_effect=AssertionError("must not call provider on incompatible resume"),
+            ):
+                with self.assertRaises(ValueError) as cm:
+                    epistemic_evolve_cr.main(
+                        base_flags
+                        + [
+                            "evolve",
+                            "--out-dir",
+                            str(out_dir),
+                            "--max-cycles",
+                            "0",
+                            "--max-llm-calls",
+                            "1",
+                            "--backbone",
+                            "evolutionary",
+                            "--limit",
+                            "1",
+                            "--resume",
+                        ]
+                    )
+                self.assertIn("mode", str(cm.exception))
+
+            self.assertEqual((out_dir / "run_fingerprint.json").read_bytes(), fp_bytes)
+            self.assertEqual((out_dir / "epistemic_state.json").read_bytes(), state_bytes)
+            self.assertEqual((out_dir / "evolve_report.json").read_bytes(), report_bytes)
+
+            # Resuming an unfingerprinted legacy directory fails closed
+            (out_dir / "run_fingerprint.json").unlink()
+            with self.assertRaises(ValueError):
+                epistemic_evolve_cr.main(
+                    base_flags
+                    + [
+                        "evolve",
+                        "--out-dir",
+                        str(out_dir),
+                        "--max-cycles",
+                        "0",
+                        "--max-llm-calls",
+                        "1",
+                        "--backbone",
+                        "evolutionary",
+                        "--limit",
+                        "1",
+                        "--dry-run",
+                        "--resume",
+                    ]
+                )
+
+    @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
+    def test_evolve_live_caches_seed_propagates_timeout_counts_calls_and_guards_budget(self) -> None:
+        base_flags = ["--ee-src", EE_SRC_ARG] if EE_SRC_ARG else []
+        calls: list[dict[str, object]] = []
+
+        def fake_claude(user_message: str, *, system_prompt=None, model="", timeout=300):
+            calls.append({"user": user_message[:40], "timeout": timeout, "model": model})
+            if user_message.startswith("Formalize the following text:"):
+                return "P1 -> P2"
+            return json.dumps({"justification": "Zero score stub.", "score": 0})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = pathlib.Path(tmp) / "evo_live_56"
+            buf = io.StringIO()
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=fake_claude):
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+                    rc = epistemic_evolve_cr.main(
+                        base_flags
+                        + [
+                            "evolve",
+                            "--out-dir",
+                            str(out_dir),
+                            "--backbone",
+                            "evolutionary",
+                            "--max-cycles",
+                            "0",
+                            "--max-llm-calls",
+                            "1",
+                            "--timeout",
+                            "17",
+                            "--limit",
+                            "2",
+                        ]
+                    )
+            self.assertEqual(rc, 0)
+            report = json.loads(buf.getvalue())
+            n_items = report["shard_plan_summary"]["n_items"]
+            self.assertEqual(n_items, 56)
+            # Single-pass cached seed vector: 56 gen + 56 judge = 112 (NOT 336)
+            self.assertEqual(len(calls), 112)
+            self.assertTrue(all(c["timeout"] == 17 for c in calls))
+            cb = report["cost_breakdown"]
+            self.assertEqual(cb["eval_generation_calls"], 56)
+            self.assertEqual(cb["eval_judge_calls"], 56)
+            self.assertEqual(cb["total_eval_calls"], 112)
+            self.assertEqual(cb["proposer_calls"], 0)
+            self.assertEqual(cb["critic_calls"], 0)
+            self.assertEqual(cb["total_provider_calls"], 112)
+            self.assertEqual(report["summary"]["best_dev"], 0.0)
+            self.assertEqual(
+                report["artifact_provenance"]["evaluated_artifact"],
+                "skill_deck_plus_rules",
+            )
+            self.assertTrue(report["artifact_provenance"]["held_out_v4_eval_required"])
+            self.assertTrue((out_dir / "seed_eval_cache.json").exists())
+
+            # Compatible --resume makes 0 additional provider calls
+            calls.clear()
+            buf2 = io.StringIO()
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=fake_claude):
+                with contextlib.redirect_stdout(buf2), contextlib.redirect_stderr(io.StringIO()):
+                    rc2 = epistemic_evolve_cr.main(
+                        base_flags
+                        + [
+                            "evolve",
+                            "--out-dir",
+                            str(out_dir),
+                            "--backbone",
+                            "evolutionary",
+                            "--max-cycles",
+                            "0",
+                            "--max-llm-calls",
+                            "1",
+                            "--timeout",
+                            "17",
+                            "--limit",
+                            "2",
+                            "--resume",
+                        ]
+                    )
+            self.assertEqual(rc2, 0)
+            self.assertEqual(len(calls), 0)
+
+            # --max-total-calls strictly bounds provider calls before live use
+            calls.clear()
+            guarded_dir = pathlib.Path(tmp) / "evo_guarded"
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=fake_claude):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(epistemic_evolve_cr.TotalCallBudgetExceeded):
+                        epistemic_evolve_cr.main(
+                            base_flags
+                            + [
+                                "evolve",
+                                "--out-dir",
+                                str(guarded_dir),
+                                "--backbone",
+                                "evolutionary",
+                                "--max-cycles",
+                                "0",
+                                "--max-llm-calls",
+                                "1",
+                                "--max-total-calls",
+                                "6",
+                                "--timeout",
+                                "17",
+                                "--limit",
+                                "2",
+                            ]
+                        )
+            self.assertLessEqual(len(calls), 6)
+            self.assertEqual(len(calls), 6)
 
 
 class TestViewerAndFiniteChecks(unittest.TestCase):
@@ -1293,42 +1979,197 @@ class TestViewerAndFiniteChecks(unittest.TestCase):
             found_asym = False
         self.assertTrue(found_asym)
 
-    def test_example3_premise_independence_witnesses(self) -> None:
+    @staticmethod
+    def _eval_prop_formula(expr: str, env: dict[str, bool]) -> bool:
+        """Minimal recursive-descent evaluator for propositional formulas."""
+        tokens = re.findall(r"<->|->|[↔→∧∨&|¬~()]|[A-Z]", expr)
+        pos = 0
+
+        def peek() -> str | None:
+            return tokens[pos] if pos < len(tokens) else None
+
+        def parse_iff() -> bool:
+            nonlocal pos
+            val = parse_imp()
+            while peek() in ("↔", "<->"):
+                pos += 1
+                rhs = parse_imp()
+                val = val == rhs
+            return val
+
+        def parse_imp() -> bool:
+            nonlocal pos
+            val = parse_or()
+            if peek() in ("→", "->"):
+                pos += 1
+                rhs = parse_imp()
+                return (not val) or rhs
+            return val
+
+        def parse_or() -> bool:
+            nonlocal pos
+            val = parse_and()
+            while peek() in ("∨", "|"):
+                pos += 1
+                rhs = parse_and()
+                val = val or rhs
+            return val
+
+        def parse_and() -> bool:
+            nonlocal pos
+            val = parse_not()
+            while peek() in ("∧", "&"):
+                pos += 1
+                rhs = parse_not()
+                val = val and rhs
+            return val
+
+        def parse_not() -> bool:
+            nonlocal pos
+            if peek() in ("¬", "~"):
+                pos += 1
+                return not parse_not()
+            return parse_atom()
+
+        def parse_atom() -> bool:
+            nonlocal pos
+            tok = peek()
+            if tok == "(":
+                pos += 1
+                val = parse_iff()
+                if peek() != ")":
+                    raise ValueError(f"Unclosed '(' in formula: {expr!r}")
+                pos += 1
+                return val
+            if tok is None or not re.fullmatch(r"[A-Z]", tok):
+                raise ValueError(f"Unexpected token {tok!r} in formula: {expr!r}")
+            pos += 1
+            return env[tok]
+
+        out = parse_iff()
+        if pos != len(tokens):
+            raise ValueError(f"Trailing tokens {tokens[pos:]!r} in formula: {expr!r}")
+        return out
+
+    @classmethod
+    def _extract_example3_formulas(cls, prompt_text: str) -> tuple[dict[int, str], dict[int, str], dict[int, str]]:
+        ex3 = re.search(
+            r"### Example 3:.*?(?=\n## Meta-Cognitive|\Z)", prompt_text, flags=re.DOTALL
+        )
+        assert ex3 is not None, "Example 3 section missing"
+        block = ex3.group(0)
+
+        def parse_numbered(section: str, expected_nums: tuple[int, ...]) -> dict[int, str]:
+            found: dict[int, str] = {}
+            for m in re.finditer(r"^(\d+)\.\s+([^\[\n]+)", section, flags=re.MULTILINE):
+                num = int(m.group(1))
+                if num in expected_nums:
+                    found[num] = " ".join(m.group(2).strip().split())
+            if set(found) != set(expected_nums):
+                raise AssertionError(f"Expected numbered premises {expected_nums}, got {sorted(found)}")
+            return found
+
+        iter1 = re.search(r"\*\*Detailed Reconstruction\*\*:.*?Derivation:", block, flags=re.DOTALL)
+        assert iter1 is not None, "Iteration 1 reconstruction missing"
+        f_iter1 = parse_numbered(iter1.group(0), (1, 2, 3, 4, 5, 6))
+
+        iter2_c1 = re.search(r"FACTUAL SUBARGUMENT:.*?∴", block, flags=re.DOTALL)
+        iter2_c2 = re.search(r"NORMATIVE SUBARGUMENT:.*?∴", block, flags=re.DOTALL)
+        assert iter2_c1 is not None and iter2_c2 is not None, "Iteration 2 chunks missing"
+        f_iter2 = {}
+        f_iter2.update(parse_numbered(iter2_c1.group(0), (1, 2, 3)))
+        f_iter2.update(parse_numbered(iter2_c2.group(0), (4, 5, 6)))
+
+        iter4 = re.search(r"\*\*Compressed Version\*\*:.*?∴", block, flags=re.DOTALL)
+        assert iter4 is not None, "Iteration 4 compressed version missing"
+        f_iter4: dict[int, str] = {}
+        for m in re.finditer(r"^([1-3])\.\s+([^\[\n]+)", iter4.group(0), flags=re.MULTILINE):
+            num = int(m.group(1))
+            # Extract trailing parenthesized propositional formula before bracket tag
+            body = m.group(2).strip()
+            paren_matches = re.findall(r"\(([^()]*|(?:\([^()]*\)[^()]*)+)\)\s*$", body)
+            if not paren_matches:
+                raise AssertionError(f"Could not extract Iteration 4 formula from: {body!r}")
+            f_iter4[num] = paren_matches[-1].strip()
+        assert set(f_iter4) == {1, 2, 3}
+        return f_iter1, f_iter2, f_iter4
+
+    def _verify_example3_entailment_and_independence(self, prompt_text: str) -> None:
+        vars6 = ("C", "H", "B", "E", "J", "T")
         all_rows = list(itertools.product((False, True), repeat=6))
         self.assertEqual(len(all_rows), 64)
 
-        def eval_premises(C: bool, H: bool, B: bool, E: bool, J: bool, T: bool) -> list[bool]:
-            return [
-                C,                             # P1: C
-                (not C) or H,                  # P2: C -> H
-                (not H) or B,                  # P3: H -> B
-                E,                             # P4: E
-                (not (H and B and E)) or J,    # P5: (H & B & E) -> J
-                (not J) or T,                  # P6: J -> T
+        f_iter1, f_iter2, f_iter4 = self._extract_example3_formulas(prompt_text)
+        expected_normalized = {
+            1: "C",
+            2: "C → H",
+            3: "H → B",
+            4: "E",
+            5: "(H & B & E) → J",
+            6: "J → T",
+        }
+        self.assertEqual(f_iter1, expected_normalized)
+        self.assertEqual(f_iter2, expected_normalized)
+
+        for label, formulas in (("Iteration 1", f_iter1), ("Iteration 2", f_iter2)):
+            ordered = [formulas[i] for i in range(1, 7)]
+            joint_countermodels = [
+                row
+                for row in all_rows
+                if all(self._eval_prop_formula(fm, dict(zip(vars6, row))) for fm in ordered)
+                and not row[5]
             ]
-
-        # Full argument validity: all 6 premises entail T across all 64 assignments
-        joint_countermodels = [
-            row for row in all_rows if all(eval_premises(*row)) and not row[5]
-        ]
-        self.assertEqual(joint_countermodels, [])
-
-        # Strict independence of each premise P_i (i in 0..5)
-        for omit_idx in range(6):
-            witnesses = []
-            for row in all_rows:
-                vals = eval_premises(*row)
-                other_hold = all(v for j, v in enumerate(vals) if j != omit_idx)
-                if other_hold and not vals[omit_idx] and not row[5]:
-                    witnesses.append(row)
-            self.assertGreater(
-                len(witnesses),
-                0,
-                f"Expected independence witness when withholding premise {omit_idx + 1}",
+            self.assertEqual(
+                joint_countermodels,
+                [],
+                f"{label} failed entailment with countermodels: {joint_countermodels}",
             )
-            if omit_idx == 5:
-                # Specific witness: C, H, B, E, J = 1, T = 0
-                self.assertIn((True, True, True, True, True, False), witnesses)
+            for omit_idx in range(6):
+                witnesses = []
+                for row in all_rows:
+                    env = dict(zip(vars6, row))
+                    vals = [self._eval_prop_formula(fm, env) for fm in ordered]
+                    if all(v for j, v in enumerate(vals) if j != omit_idx) and not vals[omit_idx] and not row[5]:
+                        witnesses.append(row)
+                self.assertGreater(
+                    len(witnesses),
+                    0,
+                    f"{label}: expected independence witness when withholding premise {omit_idx + 1}",
+                )
+                if omit_idx == 5:
+                    self.assertIn((True, True, True, True, True, False), witnesses)
+
+        # Iteration 4 formula 3 equals (H & B) → T on all assignments and does not entail E & J
+        self.assertEqual(
+            [self._eval_prop_formula(f_iter4[3], dict(zip(vars6, r))) for r in all_rows],
+            [(not (r[1] and r[2])) or r[5] for r in all_rows],
+        )
+        gloss_countermodel = {"C": True, "H": True, "B": True, "E": False, "J": False, "T": True}
+        self.assertTrue(self._eval_prop_formula(f_iter4[3], gloss_countermodel))
+        self.assertFalse(gloss_countermodel["E"] and gloss_countermodel["J"])
+
+    def test_example3_premise_independence_witnesses(self) -> None:
+        v4_text = (REPO_ROOT / "prompts" / "v4_2026.md").read_text(encoding="utf-8")
+        self._verify_example3_entailment_and_independence(v4_text)
+
+        # Failing regression fixture (mutation test): reversing J → T to T → J in either iteration fails
+        vars6 = ("C", "H", "B", "E", "J", "T")
+        bad_env = dict(zip(vars6, (True, True, True, True, True, False)))
+        mutated_iter1 = v4_text.replace("6. J → T         [IMPLICIT - CR]", "6. T → J         [IMPLICIT - CR]", 1)
+        self.assertNotEqual(mutated_iter1, v4_text)
+        f1_mut, _, _ = self._extract_example3_formulas(mutated_iter1)
+        self.assertTrue(all(self._eval_prop_formula(f1_mut[i], bad_env) for i in range(1, 7)))
+        self.assertFalse(bad_env["T"])
+        with self.assertRaises(AssertionError):
+            self._verify_example3_entailment_and_independence(mutated_iter1)
+
+        mutated_iter2 = v4_text.replace("6. J → T           [IMPLICIT - CR]", "6. T → J           [IMPLICIT - CR]", 1)
+        self.assertNotEqual(mutated_iter2, v4_text)
+        _, f2_mut, _ = self._extract_example3_formulas(mutated_iter2)
+        self.assertTrue(all(self._eval_prop_formula(f2_mut[i], bad_env) for i in range(1, 7)))
+        self.assertFalse(bad_env["T"])
+        with self.assertRaises(AssertionError):
+            self._verify_example3_entailment_and_independence(mutated_iter2)
 
     @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
     def test_specevolve_boolean_projection_example3_chunk2(self) -> None:

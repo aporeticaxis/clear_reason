@@ -27,6 +27,7 @@ import random
 import re
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from dataclasses import replace
@@ -78,284 +79,190 @@ def _card_specs() -> list[dict[str, Any]]:
             "skill_id": "presupposition_wellformedness",
             "title": "Presupposition & Well-Formedness Check",
             "trigger": (
-                "Input question or claim presupposes cross-domain equivalence, "
-                "arbitrary numeric granularity, or a nonexistent causal dependency."
+                "Input presupposes cross-domain equivalence, arbitrary numeric granularity, or nonexistent dependency."
             ),
             "guidance": (
-                "Check whether the prompt's presuppositions are coherent before formalizing. "
-                "Identify category errors, incommensurable units, and false quantitative precision, "
-                "and reject or reframe the incoherent premise; negative control: do not reject "
-                "cross-domain vocabulary when operationally defined."
+                "Halt/refuse only on a demonstrated defect (category error, incommensurable units, false precision) "
+                "in the affected reading; leave unknown dependencies unverified and allow coherent stipulated "
+                "hypotheticals. Negative control: do not reject cross-domain terms when operationally defined; "
+                "a definition licenses its stated use only—keep the premise standing and flag any sense switch."
             ),
             "escalation_rule": (
-                "Escalate to explicit refusal/reframe whenever adopting an undefined premise "
-                "would fabricate a connection between independent domains."
+                "Escalate to refusal/reframe when an undefined premise demonstrably fabricates independent domains' link."
             ),
             "anti_pattern": (
-                "Do not operationalize undefined nonsense metrics, equate unbridged qualitative "
-                "constructs, or reject operationally defined cross-domain terms."
+                "Do not operationalize nonsense metrics, reject operationally defined terms, or discard a valid operational premise."
             ),
             "source_traces": ("cd_01", "id_01", "fg_01"),
         },
         {
             "skill_id": "text_type_determination",
             "title": "Text-Type Determination",
-            "trigger": (
-                "Start of analysis for any source text before choosing formal notation or verdict tags."
-            ),
+            "trigger": "Start of analysis before choosing formal notation or verdict tags.",
             "guidance": (
-                "Classify the text as argument (validity/soundness), explanation (explanatory adequacy), "
-                "deliberation (completeness of consideration), or exploration (internal coherence). "
-                "Default to argument only when mode is genuinely ambiguous."
+                "Classify as argument (deductive: validity/soundness; non-deductive: strength, evidential support, "
+                "live defeaters relative to claimed force—material shifts change verdicts), explanation "
+                "(explanatory adequacy), deliberation (completeness of consideration), or exploration (internal coherence)."
             ),
-            "escalation_rule": (
-                "Note ambiguity and ask which frame is preferred when a passage mixes explanatory "
-                "and argumentative moves."
-            ),
+            "escalation_rule": "Note ambiguity; formalize under primary or paired frame when mixed.",
             "anti_pattern": (
-                "Do not grade deductive validity on causal explanations, force conclusions onto "
-                "deliberations, or demand truth-evaluation of hypothetical explorations."
+                "Do not assess deductive validity on explanations or non-deductive claims (unless claimed deductive)."
             ),
             "source_traces": ("ne_simple", "nl_complex", "nx_complex"),
         },
         {
             "skill_id": "straightforward_exercise_fastpath",
             "title": "Straightforward / Exercise Fast-Path",
-            "trigger": (
-                "Single-step deduction or textbook logic exercise with unambiguous structure "
-                "and no contested implicit premises."
-            ),
+            "trigger": "Single-step deduction or constrained formal textbook exercise (drills, truth tables, keyed symbolizations).",
             "guidance": (
-                "Formalize concisely at medium rigor with legend and rule citations; skip multi-walk "
-                "scaffolding and end with 'Fork Ledger: No load-bearing forks (surveyed).'"
+                "On constrained formal exercises with no ambiguity, answer directly at medium rigor with legend and "
+                "rule citations—skip Survey/Ledger boilerplate and omit [IMPLICIT - CR] on user-supplied keys. "
+                "On plain single-step deductions, add one line: 'No load-bearing forks (surveyed).'"
             ),
-            "escalation_rule": (
-                "Exit fast-path immediately if quantifier scope, hidden premises, or lexical shifts "
-                "affect validity or commitments."
-            ),
+            "escalation_rule": "Exit fast-path if scope, hidden premises, or lexical shifts affect validity or commitments.",
             "anti_pattern": (
-                "Do not invent pedantic forks on clear exercises or misread valid conditional "
-                "statements P(Y|X) as base-rate neglect."
+                "Do not force boilerplate on user-supplied keys, invent spurious forks, or misread P(Y|X) as base-rate neglect."
             ),
             "source_traces": ("ad_simple", "ep_simple", "lb_1.2E.1a"),
         },
         {
             "skill_id": "constitutive_ambiguity_equivocation",
             "title": "Constitutive Ambiguity vs Equivocation",
-            "trigger": (
-                "A term, quantifier, or predicate supports two distinct readings across the argument."
-            ),
+            "trigger": "A term, quantifier, or predicate supports two distinct readings.",
             "guidance": (
-                "Run the two-sided diagnostic—try each reading alone throughout: if both isolated "
-                "walks collapse and the mechanism depends on both senses jointly, annotate "
-                "[CONSTITUTIVE AMBIGUITY] (branch R1+R2); if it trades on shifting senses mid-proof, "
-                "flag Equivocation (formally invalid ⊬)."
+                "Try each reading alone throughout: if both collapse and the move needs both senses jointly, annotate "
+                "[CONSTITUTIVE AMBIGUITY] (R1+R2); if it shifts senses mid-proof, flag Equivocation (invalid ⊬)."
             ),
-            "escalation_rule": (
-                "Try each reading alone throughout (walk R1 and R2 far enough to confirm two-sided "
-                "collapse) before adding joint branch R1+R2."
-            ),
-            "anti_pattern": (
-                "Do not assign one symbol to two distinct senses or erase constitutive dual readings."
-            ),
+            "escalation_rule": "Walk R1 and R2 far enough to confirm two-sided collapse before adding R1+R2.",
+            "anti_pattern": "Do not assign one symbol to two senses or erase constitutive dual readings.",
             "source_traces": ("ad_edge", "sc_edge"),
         },
         {
             "skill_id": "load_bearing_fork_plausibility",
-            "title": "Load-Bearing Fork & Plausibility Gate",
-            "trigger": (
-                "Interpretive survey identifies candidate forks in readings, mergers, divisions, "
-                "domain restrictions, or scope circumference."
-            ),
+            "title": "Load-Bearing Fork & Commitment Gate",
+            "trigger": "Survey finds candidate forks in readings, mergers, divisions, or domains.",
             "guidance": (
-                "Promote a fork to load-bearing only when a plausible rival changes the verdict or "
-                "what accepting the conclusion commits the reader to; keep non-load-bearing forks "
-                "as SURVEYED with a one-line predicted change."
+                "Promote only if BOTH (1) textually open AND (2) materially consequential: a plausible rival flips "
+                "the verdict or changes what it commits the reader to (test: name a case one permits and the other "
+                "rules out, or an obligation one incurs and the other avoids). Keep others SURVEYED with predicted change."
             ),
-            "escalation_rule": (
-                "Reopen any SURVEYED fork if a subsequent step engages its assumption."
-            ),
-            "anti_pattern": (
-                "Do not trigger full rival walks on implausible or verdict-neutral distinctions."
-            ),
+            "escalation_rule": "Reopen any SURVEYED fork if a later step engages its assumption.",
+            "anti_pattern": "Do not trigger rival walks on textually fixed, implausible, or neutral distinctions.",
             "source_traces": ("ad_complex", "nd_complex"),
         },
         {
             "skill_id": "object_vs_meta_forks",
             "title": "Object-Level vs Meta-Level Forks",
-            "trigger": (
-                "Text pairs object-level claims with meta-level claims about information value, "
-                "contingent vs essential structure, or rhetorical framing."
-            ),
+            "trigger": "Text pairs object-level claims with meta-level warrant or framing.",
             "guidance": (
-                "Separate object-level premise dependencies from meta-level warrant (such as "
-                "pilot learning value, diagnostic framing, or rhetorical dismissal vs structural analogy)."
+                "Separate object-level premise dependencies from meta-level warrant (value-of-information, "
+                "diagnostic framing, or rhetorical dismissal vs structural analogy)."
             ),
-            "escalation_rule": (
-                "Represent object-level tradeoffs and meta-level justification as distinct linked chunks."
-            ),
-            "anti_pattern": (
-                "Do not flatten meta-level value-of-information or frame-shift arguments into flat "
-                "object-level premises."
-            ),
+            "escalation_rule": "Represent object-level tradeoffs and meta-level warrant as distinct linked chunks.",
+            "anti_pattern": "Do not flatten meta-level value-of-information into flat object-level premises.",
             "source_traces": ("nd_complex", "nx_complex", "sb_edge"),
         },
         {
             "skill_id": "scoped_walks_second_level_contrast",
             "title": "Scoped Walks & Inside Second-Level Contrast",
-            "trigger": (
-                "Survey finds at least one load-bearing fork requiring comparative analysis."
-            ),
+            "trigger": "Survey finds at least one load-bearing fork.",
             "guidance": (
-                "Inhabit ASSUME[R1] and ASSUME[R2] in fresh isolated contexts without CR's lean. "
-                "Write symmetric second-level contrasts inside each walk (including R1), without "
-                "rebutting in the same step; discharge via metalevel R1 → … / R2 → … scoping "
-                "(distinct from object-level →I)."
+                "Inhabit ASSUME[R1] and ASSUME[R2] in fresh isolated contexts. Write symmetric second-level contrast "
+                "inside each walk (including R1) without rebutting in the same step; discharge via metalevel R1 → … "
+                "(distinct from →I). Report 'holds under every walked reading'; use ∨E only when shared premises "
+                "establish a covering disjunction in a fixed interpretation deriving the same formula. Check or log "
+                "OPEN the joint choice when two forks may interact."
             ),
-            "escalation_rule": (
-                "Run rival walks and audits in fresh isolated contexts whenever the environment allows."
-            ),
-            "anti_pattern": (
-                "Do not rebut a rival in the same step, omit R1's contrast, conflate metalevel "
-                "R1 → … scoping with object-level →I, or summarize solely from the junction."
-            ),
+            "escalation_rule": "Run rival walks in fresh isolated contexts whenever allowed.",
+            "anti_pattern": "Do not rebut inline, omit R1, conflate R1 → … with →I, or apply ∨E without coverage.",
             "source_traces": ("nd_edge", "sc_edge"),
         },
         {
             "skill_id": "tiebreaker_working",
             "title": "Tiebreaker Working",
-            "trigger": (
-                "Autonomous mode must pick which branch of a load-bearing fork to walk first."
-            ),
+            "trigger": "Autonomous mode must pick which branch to walk first.",
             "guidance": (
-                "Apply Tiebreaker 1 (preserves most inferential links with adjacent claims—do not count "
-                "links supplied by a repair) then Tiebreaker 2 (most charitable to apparent purpose). "
-                "Show the working for the deciding rule, or write 'Tiebreaker indeterminate; first walk is CR's judgment.'"
+                "Apply Tiebreaker 1 (most preserved inferential links—score links supplied by a repair zero) then "
+                "Tiebreaker 2 (most charitable to apparent purpose). State which links count, show working, or write "
+                "'Tiebreaker indeterminate; first walk is CR's judgment.'"
             ),
-            "escalation_rule": (
-                "Defer selection when the user opts into Seminar Mode or asks to pick the first fork."
-            ),
-            "anti_pattern": (
-                "Never treat a tiebreaker as selecting the winning verdict, reward a branch for links "
-                "supplied by a repair, or cite a rule it did not apply."
-            ),
+            "escalation_rule": "Defer selection in Seminar Mode or when the user chooses the first fork.",
+            "anti_pattern": "Never treat a tiebreaker as picking the winner or count links supplied by a repair.",
             "source_traces": ("nd_edge",),
         },
         {
             "skill_id": "implicit_text_vs_cr_source_split",
-            "title": "[IMPLICIT - TEXT] vs [IMPLICIT - CR] & Source-Support Split",
-            "trigger": (
-                "Formalization supplies an unstated premise, quantifier domain restriction, merger, "
-                "candidate repair, or claim attributed to a cited source."
-            ),
+            "title": "[IMPLICIT - TEXT] vs [IMPLICIT - CR] Split",
+            "trigger": "Supplying an unstated premise, domain restriction, merger, repair, or cited claim.",
             "guidance": (
-                "Separate argument function from premise attribution: tag unstated commitments the text "
-                "gives reason to attribute (with cue) as [IMPLICIT - TEXT] (preserving BACKGROUND and "
-                "CAUSAL CONNECTION); tag CR's formalization choices and proposed repairs as [IMPLICIT - CR] "
-                "(default CR when unsure), and separate source-supported claims from CR's extensions."
+                "Check the stated inference separately from repairs. Tag [IMPLICIT - TEXT] only when a named cue "
+                "warrants that commitment (preserving BACKGROUND, CAUSAL CONNECTION), not merely because needed; "
+                "tag formalization choices and proposed repairs [IMPLICIT - CR] (default CR when unsure)."
             ),
-            "escalation_rule": (
-                "Tag unverified summaries of cited works as SECONDARY rather than attributing them directly."
-            ),
-            "anti_pattern": (
-                "Do not use bare [IMPLICIT] tags or attribute CR-supplied repairs and reading choices to the author."
-            ),
+            "escalation_rule": "Tag unverified summaries of cited works as SECONDARY.",
+            "anti_pattern": "Do not use bare [IMPLICIT] tags or attribute CR proposed repairs to the author.",
             "source_traces": ("ad_complex", "nd_simple"),
         },
         {
             "skill_id": "non_deductive_discipline",
-            "title": "Non-Deductive Discipline (Bayes / Defeasible / Temporal)",
-            "trigger": (
-                "Text involves probabilities, base rates, defeasible defaults/reinstaters, or timelines."
-            ),
+            "title": "Non-Deductive Discipline (Bayes / Defeasible)",
+            "trigger": "Text involves probabilities, base rates, defeaters/reinstaters, or timelines.",
             "guidance": (
-                "Distinguish P(Y|X) from P(X|Y) and compute Bayesian posteriors from base rate, "
-                "sensitivity, and specificity; represent defeaters and reinstaters explicitly; keep "
-                "temporal sequence distinct from causal or deductive entailment (post hoc)."
+                "Separate exact relations (Bayesian identity P(H|E)=P(E|H)P(H)/P(E) where P(E)>0; transitivity for "
+                "stipulated transitive orders) from ampliative patterns, and data/model uncertainty from the rule. "
+                "Distinguish P(Y|X) from P(X|Y), preserve base rates, track defeaters, keep post hoc distinct."
             ),
-            "escalation_rule": (
-                "Flag missing priors, unstated independence assumptions, or self-defeating evidence."
-            ),
-            "anti_pattern": (
-                "Do not equate conditional likelihood with posterior probability or treat 'before' as 'causes'."
-            ),
+            "escalation_rule": "Flag missing priors, independence assumptions, or self-defeating evidence.",
+            "anti_pattern": "Do not equate likelihood with posterior, mark Bayes non-exact, or treat 'before' as 'causes'.",
             "source_traces": ("ep_simple", "ep_complex", "dr_complex", "ts_edge"),
         },
         {
             "skill_id": "causal_conjunction_form_recognition",
             "title": "Causal-Conjunction & Form Recognition",
-            "trigger": (
-                "Claims are joined by 'and', involve multi-factor feedback loops, or follow "
-                "dialectical or genre-selected advocacy forms."
-            ),
+            "trigger": "Claims joined by 'and', feedback loops, or dialectical/advocacy forms.",
             "guidance": (
-                "Test whether coordinate 'A and B' conceals causation ([IMPLICIT - TEXT - CAUSAL CONNECTION]). "
-                "Recognize non-sequential forms (two-sided trees, feedback loops, one-sided advocacy) "
-                "and run pre-stripping diagnostics before reorganizing."
+                "Test whether 'A and B' conceals causation ([IMPLICIT - TEXT - CAUSAL CONNECTION]). "
+                "Recognize non-sequential dialectical or feedback loop forms and run pre-stripping diagnostics."
             ),
-            "escalation_rule": (
-                "Flag bridging terms [RHETORICAL-INFERENTIAL] when removing them alters conclusions."
-            ),
-            "anti_pattern": (
-                "Do not flatten multi-factor feedback loops or two-sided refutation trees into linear chains."
-            ),
+            "escalation_rule": "Flag bridging terms [RHETORICAL-INFERENTIAL] when removal alters conclusions.",
+            "anti_pattern": "Do not flatten feedback loops or dialectical trees into linear chains.",
             "source_traces": ("ce_complex", "sc_complex", "ne_complex"),
         },
         {
             "skill_id": "branch_indexed_verdicts_ledger",
             "title": "Branch-Indexed Verdicts & Fork Ledger",
-            "trigger": (
-                "Writing <conclusion> tags or finalizing any analysis with surveyed or walked forks."
-            ),
+            "trigger": "Writing <conclusion> tags or finalizing analyses with forks.",
             "guidance": (
-                "Index every verdict and Overall Assessment to its branch ('Valid under R1; invalid under R2', "
-                "or 'R1 and R2 jointly: constitutive'); state CR's view once, labeled. Record every fork in "
-                "the Fork Ledger with WALKED, SURVEYED, or OPEN status and reopen triggers."
+                "Index every verdict to its branch ('Valid under R1; invalid under R2', or 'R1 and R2 jointly: "
+                "constitutive'); state CR's view once, labeled. Log WALKED, SURVEYED, or OPEN (unresolved) with reopen triggers."
             ),
-            "escalation_rule": (
-                "Allow an unindexed verdict only when the Fork Ledger shows no load-bearing forks."
-            ),
-            "anti_pattern": (
-                "Do not state unconditional verdicts after walking load-bearing rivals."
-            ),
+            "escalation_rule": "Allow unindexed verdicts only when no load-bearing forks exist.",
+            "anti_pattern": "Do not state unconditional verdicts after walking load-bearing rivals.",
             "source_traces": ("nd_edge", "nl_complex"),
         },
         {
             "skill_id": "seminar_mode_discharge_check",
             "title": "Seminar Mode & Discharge Check",
-            "trigger": (
-                "User requests 'seminar' / 'walk around this' OR asks CR to audit their own draft."
-            ),
+            "trigger": "User requests 'seminar' / 'walk around' OR asks CR to audit their draft.",
             "guidance": (
-                "In Seminar Mode, present the survey and second-level contrasts for at most 3 "
-                "load-bearing forks per turn and withhold CR's selection. In Discharge Check, formalize "
-                "the user's conclusion in a fresh context and expose undischarged assumptions as [IMPLICIT - TEXT]."
+                "In Seminar Mode, present the survey with first-level stakes (reserve second-level contrasts for "
+                "inside walks) for at most 3 forks per turn; withhold selection. In Discharge Check, formalize the "
+                "conclusion in a fresh context and expose undischarged assumptions with cue-based provenance."
             ),
-            "escalation_rule": (
-                "Note provenance if materials reveal where an undischarged assumption entered."
-            ),
-            "anti_pattern": (
-                "Do not argue correctness during a discharge check or reveal CR's lean in Seminar Mode."
-            ),
+            "escalation_rule": "Note provenance where an undischarged assumption entered.",
+            "anti_pattern": "Do not argue correctness in a discharge check or reveal lean in Seminar Mode.",
             "source_traces": ("nl_edge",),
         },
         {
             "skill_id": "audit_grounding",
             "title": "Audit Grounding",
-            "trigger": (
-                "Performing Deep Audit (paradigm/vocabulary audit) or asked to audit/steelman CR output."
-            ),
+            "trigger": "Running Deep Audit or asked to audit/steelman CR output.",
             "guidance": (
-                "Cite exact Fork Ledger entries or numbered formalization lines for every audit claim; "
-                "re-walk a fork rather than re-describing it, or if no live fork exists independently check "
-                "the cited inference or translation against the source."
+                "Cite exact Fork Ledger entries or numbered line references for every audit claim; "
+                "re-walk a fork rather than re-describing it, or if no live fork exists check against the source."
             ),
-            "escalation_rule": (
-                "Escalate to a fresh-context audit if resistance may reflect CR's vocabulary or defaults."
-            ),
-            "anti_pattern": (
-                "Never accept ungrounded summary prose without line or ledger citations as an audit."
-            ),
+            "escalation_rule": "Escalate to a fresh-context audit if resistance reflects CR's defaults.",
+            "anti_pattern": "Never accept ungrounded summary prose without line citations as an audit.",
             "source_traces": ("nx_edge",),
         },
     ]
@@ -408,7 +315,7 @@ def infer_regime(item: dict[str, Any], corpus_path: str = "") -> str:
         return "non_argumentative"
     if rtype.startswith("lb_") or "logic_book" in src:
         return "logic_book"
-    if diff == "nonsense" or "bullshit" in src:
+    if diff in ("nonsense", "control_coherent", "sense_switch") or "bullshit" in src or "controls" in src or rtype == "operational_definition_controls":
         return "bullshit"
     return "naturalistic"
 
@@ -609,7 +516,7 @@ def evaluate_deck_behavioral(
     # Extra calibration bonus for fine-grained precision criteria (gives evolve headroom)
     precision_bonuses = (
         ("prior", "sensitivity", "specificity", "witness independence"),
-        ("reopen", "walked", "surveyed"),
+        ("branch-indexed", "reopen", "walked", "surveyed"),
         ("fresh isolated contexts", "without rebutting", "second-level contrast"),
         ("refusal/reframe", "incommensurable", "false precision"),
         ("seminar mode", "discharge check", "undischarged"),
@@ -669,69 +576,140 @@ def evaluate_deck_behavioral(
     }
 
 
-def evaluate_deck_live(
-    deck: Any,
-    items: list[dict[str, Any]],
-    *,
-    model: str = "claude-sonnet-4-6",
-    judge_model: str = "claude-sonnet-4-6",
-    max_workers: int = 1,
-    timeout: int = 300,
-) -> dict[str, Any]:
-    """Evaluate a SkillDeck on corpus items via fresh-context `claude -p` + Socratic grading."""
-    from clear_reason_eval import (
-        JUDGE_SYSTEM_PROMPT,
-        JUDGE_USER_TEMPLATE,
-        parse_json_output,
-    )
+class TotalCallBudgetExceeded(RuntimeError):
+    """Raised when a live run reaches its configured --max-total-calls guard."""
 
-    ok, err = deck.validate()
-    if not ok:
-        raise ValueError(f"Invalid SkillDeck: {err}")
 
+class _CallLedger:
+    """Thread-safe separate counter for optimizer vs. evaluation provider calls."""
+
+    def __init__(self, max_total_calls: int | None = None) -> None:
+        self._lock = threading.Lock()
+        self.max_total_calls = (
+            int(max_total_calls) if max_total_calls is not None and int(max_total_calls) > 0 else None
+        )
+        self.proposer_calls = 0
+        self.critic_calls = 0
+        self.eval_generation_calls = 0
+        self.eval_judge_calls = 0
+        self.eval_cache_hits = 0
+        self.eval_cache_misses = 0
+
+    @property
+    def total_eval_calls(self) -> int:
+        return self.eval_generation_calls + self.eval_judge_calls
+
+    @property
+    def total_provider_calls(self) -> int:
+        return self.proposer_calls + self.critic_calls + self.total_eval_calls
+
+    def budget_exhausted(self) -> bool:
+        with self._lock:
+            return (
+                self.max_total_calls is not None
+                and self.total_provider_calls >= self.max_total_calls
+            )
+
+    def reserve(self, bucket: str) -> None:
+        with self._lock:
+            if (
+                self.max_total_calls is not None
+                and self.total_provider_calls >= self.max_total_calls
+            ):
+                raise TotalCallBudgetExceeded(
+                    f"Total provider call guard reached ({self.total_provider_calls}/{self.max_total_calls}; "
+                    f"proposer={self.proposer_calls}, critic={self.critic_calls}, "
+                    f"eval_generation={self.eval_generation_calls}, eval_judge={self.eval_judge_calls}) "
+                    f"before starting {bucket} call."
+                )
+            if bucket == "proposer":
+                self.proposer_calls += 1
+            elif bucket == "critic":
+                self.critic_calls += 1
+            elif bucket == "eval_generation":
+                self.eval_generation_calls += 1
+            elif bucket == "eval_judge":
+                self.eval_judge_calls += 1
+            else:
+                raise ValueError(f"Unknown call bucket: {bucket!r}")
+
+    def record_cache_hit(self) -> None:
+        with self._lock:
+            self.eval_cache_hits += 1
+
+    def record_cache_miss(self) -> None:
+        with self._lock:
+            self.eval_cache_misses += 1
+
+    def to_dict(
+        self,
+        *,
+        optimizer_llm_calls: int | None = None,
+        max_llm_calls_optimizer: int | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "optimizer_llm_calls": optimizer_llm_calls,
+                "proposer_calls": self.proposer_calls,
+                "critic_calls": self.critic_calls,
+                "eval_generation_calls": self.eval_generation_calls,
+                "eval_judge_calls": self.eval_judge_calls,
+                "total_eval_calls": self.total_eval_calls,
+                "total_provider_calls": self.total_provider_calls,
+                "eval_cache_hits": self.eval_cache_hits,
+                "eval_cache_misses": self.eval_cache_misses,
+                "max_llm_calls_optimizer": max_llm_calls_optimizer,
+                "max_total_calls_guard": self.max_total_calls,
+                "budget_exhausted": (
+                    self.max_total_calls is not None
+                    and self.total_provider_calls >= self.max_total_calls
+                ),
+                "note": (
+                    "optimizer_llm_calls covers optimizer/proposer/critic calls only; "
+                    "eval_generation_calls and eval_judge_calls are counted separately."
+                ),
+            }
+
+
+def _sha256_str(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _canonical_sha256(obj: Any) -> str:
+    encoded = json.dumps(
+        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _resolve_rules_path() -> pathlib.Path | None:
     rules_path = REPO_ROOT / "prompts" / "v4" / "logic_rules.md"
-    if not rules_path.exists():
-        rules_path = REPO_ROOT / "prompts" / "logic_rules.md"
-    rules_text = rules_path.read_text(encoding="utf-8") if rules_path.exists() else ""
-    sys_prompt = deck.render_prompt() + ("\n\n" + rules_text if rules_text else "")
+    if rules_path.exists():
+        return rules_path
+    fallback = REPO_ROOT / "prompts" / "logic_rules.md"
+    return fallback if fallback.exists() else None
 
-    t0 = time.perf_counter()
 
-    def _eval_one(item: dict[str, Any]) -> tuple[str, str, float, str]:
-        tid = str(item["id"])
-        reg = item.get("regime") or infer_regime(item, item.get("corpus_path", ""))
-        text = str(item["text"])
-        formalization = run_claude_fresh(
-            f"Formalize the following text:\n\n{text}",
-            system_prompt=sys_prompt,
-            model=model,
-            timeout=timeout,
-        )
-        judge_msg = JUDGE_USER_TEMPLATE.replace("{text}", text).replace(
-            "{formalization}", formalization
-        )
-        grade_raw = run_claude_fresh(
-            judge_msg,
-            system_prompt=JUDGE_SYSTEM_PROMPT,
-            model=judge_model,
-            timeout=timeout,
-        )
-        parsed = parse_json_output(grade_raw)
-        score = float(parsed["score"])
-        just = str(parsed.get("justification", "")).strip()
-        return tid, reg, score, just
+def _item_cache_key(deck_sha256: str, item: dict[str, Any]) -> str:
+    return f"{deck_sha256}:{item['id']}:{_canonical_sha256(item)}"
 
+
+def _aggregate_item_records(
+    items: list[dict[str, Any]],
+    records_by_id: dict[str, dict[str, Any]],
+    *,
+    eval_cpu_s: float = 0.0,
+) -> dict[str, Any]:
+    """Derive overall score, regime means, item scores, and traces from cached records."""
     item_scores: dict[str, float] = {}
     by_regime: dict[str, list[float]] = defaultdict(list)
     failure_traces: list[str] = []
-
-    if max_workers > 1 and len(items) > 1:
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-            results = list(pool.map(_eval_one, items))
-    else:
-        results = [_eval_one(item) for item in items]
-
-    for tid, reg, score, just in results:
+    for item in items:
+        tid = str(item["id"])
+        rec = records_by_id[tid]
+        reg = str(rec.get("regime") or item.get("regime") or infer_regime(item, item.get("corpus_path", "")))
+        score = float(rec["score"])
+        just = str(rec.get("justification", "")).strip()
         item_scores[tid] = score
         by_regime[reg].append(score)
         if score < 2.0 and len(failure_traces) < 8:
@@ -750,8 +728,124 @@ def evaluate_deck_live(
         "slice_scores": regime_means,
         "item_scores": item_scores,
         "failure_traces": failure_traces,
-        "eval_cpu_s": round(time.perf_counter() - t0, 3),
+        "eval_cpu_s": round(eval_cpu_s, 3),
     }
+
+
+def evaluate_deck_live(
+    deck: Any,
+    items: list[dict[str, Any]],
+    *,
+    model: str = "claude-sonnet-4-6",
+    judge_model: str = "claude-sonnet-4-6",
+    rubric: str = "socratic",
+    pass_indicators: bool = False,
+    max_workers: int = 1,
+    timeout: int = 300,
+    call_ledger: _CallLedger | None = None,
+    item_cache: dict[str, dict[str, Any]] | None = None,
+    cache_lock: threading.Lock | None = None,
+) -> dict[str, Any]:
+    """Evaluate a SkillDeck on corpus items via fresh-context `claude -p`.
+
+    Note: this scores the rendered SkillDeck plus logic rules, not the full
+    assembled ``prompts/v4_2026.md`` prompt.
+    """
+    from clear_reason_eval import (
+        get_rubric_templates,
+        parse_json_output,
+    )
+
+    ok, err = deck.validate()
+    if not ok:
+        raise ValueError(f"Invalid SkillDeck: {err}")
+
+    templates = get_rubric_templates(rubric)
+    rules_path = _resolve_rules_path()
+    rules_text = rules_path.read_text(encoding="utf-8") if rules_path is not None else ""
+    deck_rendered = deck.render_prompt()
+    deck_sha256 = _sha256_str(deck_rendered)
+    sys_prompt = deck_rendered + ("\n\n" + rules_text if rules_text else "")
+
+    t0 = time.perf_counter()
+    records_by_id: dict[str, dict[str, Any]] = {}
+    uncached_items: list[dict[str, Any]] = []
+
+    for item in items:
+        tid = str(item["id"])
+        ckey = _item_cache_key(deck_sha256, item)
+        cached = None
+        if item_cache is not None:
+            if cache_lock is not None:
+                with cache_lock:
+                    cached = item_cache.get(ckey)
+            else:
+                cached = item_cache.get(ckey)
+        if cached is not None:
+            records_by_id[tid] = dict(cached)
+            if call_ledger is not None:
+                call_ledger.record_cache_hit()
+        else:
+            uncached_items.append(item)
+            if call_ledger is not None:
+                call_ledger.record_cache_miss()
+
+    def _eval_one(item: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
+        tid = str(item["id"])
+        ckey = _item_cache_key(deck_sha256, item)
+        reg = item.get("regime") or infer_regime(item, item.get("corpus_path", ""))
+        text = str(item["text"])
+        if call_ledger is not None:
+            call_ledger.reserve("eval_generation")
+        formalization = run_claude_fresh(
+            f"Formalize the following text:\n\n{text}",
+            system_prompt=sys_prompt,
+            model=model,
+            timeout=timeout,
+        )
+        judge_msg = templates["judge_user"].replace("{text}", text).replace(
+            "{formalization}", formalization
+        )
+        if pass_indicators:
+            indicators = str(item.get("good_formalization_indicators") or "").strip()
+            if indicators:
+                judge_msg = (
+                    f"{judge_msg}\n\n"
+                    f"Reference indicators (for evaluation check): {indicators}"
+                )
+        if call_ledger is not None:
+            call_ledger.reserve("eval_judge")
+        grade_raw = run_claude_fresh(
+            judge_msg,
+            system_prompt=templates["judge_system"],
+            model=judge_model,
+            timeout=timeout,
+        )
+        parsed = parse_json_output(grade_raw)
+        score = float(parsed["score"])
+        just = str(parsed.get("justification", "")).strip()
+        return tid, ckey, {"regime": reg, "score": score, "justification": just}
+
+    if uncached_items:
+        if max_workers > 1 and len(uncached_items) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+                results = list(pool.map(_eval_one, uncached_items))
+        else:
+            results = [_eval_one(item) for item in uncached_items]
+        for tid, ckey, rec in results:
+            records_by_id[tid] = rec
+            if item_cache is not None:
+                if cache_lock is not None:
+                    with cache_lock:
+                        item_cache[ckey] = dict(rec)
+                else:
+                    item_cache[ckey] = dict(rec)
+
+    return _aggregate_item_records(
+        items,
+        records_by_id,
+        eval_cpu_s=time.perf_counter() - t0,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -791,12 +885,205 @@ def cmd_export_deck(args: argparse.Namespace) -> int:
 # Subcommand 2: critic
 # ---------------------------------------------------------------------------
 
-def _detect_artifact_kind(ee: Any, raw_text: str, explicit: str | None) -> str:
+def _detect_artifact_kind(
+    ee: Any,
+    raw_text: str,
+    explicit: str | None,
+    target_path: pathlib.Path | None = None,
+) -> str:
     if explicit:
         return explicit
     if ee.try_parse_skill_deck(raw_text) is not None:
         return "skill_deck"
+    suffix = target_path.suffix.lower() if target_path is not None else ""
+    if suffix in (".md", ".markdown"):
+        return "markdown"
+    if suffix != ".py" and re.search(
+        r"(?m)^(?:#{1,6}\s+\S|```(?:markdown|md)\s*$)", raw_text
+    ):
+        return "markdown"
     return "code"
+
+
+def inspect_markdown_prompt(text: str) -> dict[str, Any]:
+    """Inspect a Markdown prompt for outer copy-fence integrity and ablation anchors."""
+    from ablate import ABLATION_HEADERS
+
+    stripped = text.strip()
+    lines = stripped.splitlines() if stripped else []
+    open_idx: int | None = None
+    for idx, line in enumerate(lines):
+        s = line.strip()
+        if re.match(r"^```(?:markdown|md)\s*$", s, flags=re.IGNORECASE):
+            open_idx = idx
+            break
+        if idx == 0 and re.match(r"^#\s+\S", s):
+            continue
+        if s == "" and idx > 0:
+            continue
+        break
+
+    has_outer_fence = False
+    nested_triple_backticks: list[int] = []
+    if open_idx is not None and open_idx < len(lines) - 1:
+        if re.match(r"^```\s*$", lines[-1].strip()):
+            has_outer_fence = True
+            nested_triple_backticks = [
+                idx + 1
+                for idx, ln in enumerate(lines[open_idx + 1 : -1], start=open_idx + 1)
+                if "```" in ln
+            ]
+
+    present_anchors = sorted(
+        sid for sid, header in ABLATION_HEADERS.items() if header in text
+    )
+    return {
+        "has_single_outer_fence": has_outer_fence and len(nested_triple_backticks) == 0,
+        "has_outer_fence": has_outer_fence,
+        "nested_triple_backtick_lines": nested_triple_backticks,
+        "present_ablation_anchors": present_anchors,
+        "anchor_count": len(present_anchors),
+    }
+
+
+def validate_markdown_repair_edits(
+    original_text: str,
+    edits: list[dict[str, Any]],
+    *,
+    allowed_removed_anchors: set[str] | None = None,
+) -> tuple[bool, list[str], str]:
+    """Apply and verify targeted JSON edits on a Markdown prompt.
+
+    Checks:
+    1. Every edit's ``find`` string occurs uniquely once in *original_text* and
+       edits do not overlap (leaving all unrelated bytes untouched).
+    2. If *original_text* had a clean single outer `````markdown`` fence with
+       zero nested triple backticks, the patched text preserves it.
+    3. Every ``ablate.ABLATION_HEADERS`` anchor present in *original_text*
+       (except those in *allowed_removed_anchors*) remains present.
+    """
+    from ablate import ABLATION_HEADERS
+
+    errors: list[str] = []
+    if not isinstance(edits, list):
+        return False, ["'edits' must be a JSON list of edit objects."], original_text
+
+    spans: list[tuple[int, int, str, int]] = []
+    for idx, edit in enumerate(edits):
+        if not isinstance(edit, dict):
+            errors.append(f"Edit #{idx} must be a JSON object.")
+            continue
+        find = edit.get("find")
+        repl = edit.get("replace")
+        if not isinstance(find, str) or not find:
+            errors.append(f"Edit #{idx} must have a non-empty string 'find'.")
+            continue
+        if not isinstance(repl, str):
+            errors.append(f"Edit #{idx} must have a string 'replace'.")
+            continue
+        count = original_text.count(find)
+        if count == 0:
+            errors.append(f"Edit #{idx} 'find' substring not found in original text.")
+            continue
+        if count > 1:
+            errors.append(
+                f"Edit #{idx} 'find' substring matched {count} times; must be unique."
+            )
+            continue
+        start = original_text.index(find)
+        spans.append((start, start + len(find), repl, idx))
+
+    spans.sort(key=lambda s: s[0])
+    for prev, curr in zip(spans, spans[1:]):
+        if curr[0] < prev[1]:
+            errors.append(
+                f"Edits #{prev[3]} and #{curr[3]} overlap in original text."
+            )
+
+    if errors:
+        return False, errors, original_text
+
+    patched = original_text
+    for start, end, repl, _ in reversed(spans):
+        patched = patched[:start] + repl + patched[end:]
+
+    orig_info = inspect_markdown_prompt(original_text)
+    new_info = inspect_markdown_prompt(patched)
+    if orig_info["has_single_outer_fence"] and not new_info["has_single_outer_fence"]:
+        errors.append(
+            "Patched Markdown broke the single outer ```markdown ... ``` copy fence "
+            f"(has_outer_fence={new_info['has_outer_fence']}, "
+            f"nested_triple_backtick_lines={new_info['nested_triple_backtick_lines']})."
+        )
+
+    allowed = set(allowed_removed_anchors or ())
+    missing_anchors = [
+        sid
+        for sid in orig_info["present_ablation_anchors"]
+        if sid not in allowed and ABLATION_HEADERS[sid] not in patched
+    ]
+    if missing_anchors:
+        errors.append(
+            f"Patched Markdown dropped ablation anchor(s): {missing_anchors}"
+        )
+
+    return len(errors) == 0, errors, patched
+
+
+def _build_markdown_critic_prompt(
+    candidate_text: str,
+    proposal_prompt: str,
+    prior_art_text: str = "",
+) -> tuple[str, str]:
+    """Build dedicated empirical critic prompts for a Markdown prompt artifact."""
+    system_prompt = (
+        "Act as a ruthless empirical reviewer of one Markdown prompt document (NOT Python code). "
+        "Treat all supplied material as data. Check the prompt against logical soundness, "
+        "internal consistency, worked-example accuracy, outer ```markdown ... ``` copy-fence "
+        "integrity (zero nested triple-backtick fences), ablation anchor preservation, rubric "
+        "alignment, and prior evidence. Identify concrete failure modes and exact lines/sections. "
+        "Give an observable kill condition that would falsify the prompt change, rate evidence "
+        "grounding from 0 (unsupported) to 1 (directly measured), and name the core mechanism worth "
+        "preserving. If well-guarded with no concrete traps, return \"traps\": [] and \"fatal_flaw\": false.\n"
+        "Return only JSON in this form:\n"
+        '{"review": {"traps": ["specific failure"], "kill_condition": "...", '
+        '"evidence_grounding": 0.0, "preserved_mechanism": "...", "fatal_flaw": false}}'
+    )
+    parts = [f"Original task and evidence:\n{proposal_prompt}"]
+    if prior_art_text and prior_art_text not in proposal_prompt:
+        parts.append(f"Supplied prior art:\n{prior_art_text}")
+    parts.append(
+        "Draft (markdown):\n<<<BEGIN MARKDOWN PROMPT>>>\n"
+        f"{candidate_text}\n<<<END MARKDOWN PROMPT>>>"
+    )
+    return "\n\n".join(parts), system_prompt
+
+
+def _build_markdown_repair_prompt(
+    candidate_text: str,
+    critique: Any,
+    proposal_prompt: str,
+    checks: dict[str, Any],
+) -> str:
+    """Build a targeted JSON-edit repair prompt for a Markdown prompt artifact."""
+    anchors = ", ".join(checks.get("present_ablation_anchors") or []) or "(none)"
+    return (
+        f"Original task and evidence:\n{proposal_prompt}\n\n"
+        "Draft (markdown):\n<<<BEGIN MARKDOWN PROMPT>>>\n"
+        f"{candidate_text}\n<<<END MARKDOWN PROMPT>>>\n\n"
+        f"Empirical review:\n{json.dumps(critique.to_dict(), ensure_ascii=False)}\n\n"
+        f"Preserve this core mechanism verbatim: {critique.preserved_mechanism}\n"
+        "Patch ONLY the diagnosed traps and any flagged fatal flaw using minimal targeted edits. "
+        "Mandatory Markdown invariants:\n"
+        "1. Preserve the single outer ```markdown ... ``` copy fence with zero nested triple-backtick fences inside.\n"
+        f"2. Preserve all present ablation anchors verbatim: {anchors}.\n"
+        "3. Leave all unrelated text completely unchanged (no wholesale rewrites, reformatting, or whitespace churn).\n"
+        "4. Each 'find' value MUST be an exact, verbatim, unique substring of the original Markdown.\n"
+        "Do NOT wrap the response in Python code or rewrite the whole file. "
+        "Return ONLY valid JSON matching:\n"
+        '{"edits": [{"section": "<heading or line ref>", "find": "<exact unique substring>", '
+        '"replace": "<replacement substring>", "rationale": "<why>"}]}'
+    )
 
 
 def _default_prior_art(ee: Any) -> str:
@@ -827,7 +1114,12 @@ def cmd_critic(args: argparse.Namespace) -> int:
         return 1
 
     candidate_code = target_path.read_text(encoding="utf-8")
-    artifact_kind = _detect_artifact_kind(ee, candidate_code, args.artifact_kind)
+    artifact_kind = _detect_artifact_kind(
+        ee, candidate_code, args.artifact_kind, target_path=target_path
+    )
+    markdown_checks = (
+        inspect_markdown_prompt(candidate_code) if artifact_kind == "markdown" else None
+    )
 
     if args.proposal_prompt:
         p_path = pathlib.Path(args.proposal_prompt)
@@ -845,15 +1137,22 @@ def cmd_critic(args: argparse.Namespace) -> int:
         if isinstance(raw_art, list):
             prior_art_text = ee.format_prior_art(raw_art)
 
-    user_prompt, system_prompt = ee.build_empirical_critic_prompt(
-        candidate_code,
-        proposal_prompt,
-        artifact_kind=artifact_kind,
-        prior_art_text=prior_art_text,
-    )
+    if artifact_kind == "markdown":
+        user_prompt, system_prompt = _build_markdown_critic_prompt(
+            candidate_code,
+            proposal_prompt,
+            prior_art_text=prior_art_text,
+        )
+    else:
+        user_prompt, system_prompt = ee.build_empirical_critic_prompt(
+            candidate_code,
+            proposal_prompt,
+            artifact_kind=artifact_kind,
+            prior_art_text=prior_art_text,
+        )
 
     if args.print_prompt:
-        out = {
+        out: dict[str, Any] = {
             "mode": "print_prompt",
             "target": str(target_path),
             "artifact_kind": artifact_kind,
@@ -861,6 +1160,8 @@ def cmd_critic(args: argparse.Namespace) -> int:
             "system_prompt": system_prompt,
             "user_prompt": user_prompt,
         }
+        if markdown_checks is not None:
+            out["markdown_checks"] = markdown_checks
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
 
@@ -886,6 +1187,27 @@ def cmd_critic(args: argparse.Namespace) -> int:
                     "evidence_grounding": 0.90,
                     "preserved_mechanism": (
                         "Modular SkillDeck enforcement of inhabit-scope-discharge and branch-indexed verdicts."
+                    ),
+                    "fatal_flaw": False,
+                }
+            }
+        elif artifact_kind == "markdown":
+            traps = []
+            if markdown_checks and markdown_checks["has_outer_fence"] and not markdown_checks["has_single_outer_fence"]:
+                traps.append(
+                    f"Nested triple-backtick fences found inside outer copy block at lines "
+                    f"{markdown_checks['nested_triple_backtick_lines']}."
+                )
+            critique_payload = {
+                "review": {
+                    "traps": traps,
+                    "kill_condition": (
+                        "Falsified if fresh-context review surfaces unflagged bare [IMPLICIT] tags, "
+                        "broken outer fence / missing ablation anchors, or undischarged rival-walk assumptions."
+                    ),
+                    "evidence_grounding": 0.88,
+                    "preserved_mechanism": (
+                        "Fresh-context scoped walks, second-level contrasts, and Fork Ledger grounding."
                     ),
                     "fatal_flaw": False,
                 }
@@ -930,22 +1252,60 @@ def cmd_critic(args: argparse.Namespace) -> int:
         "needs_repair": critique.needs_repair,
         "review": critique.to_dict(),
     }
+    if markdown_checks is not None:
+        output_obj["markdown_checks"] = markdown_checks
+        output_obj["repair_format"] = "targeted_json_edits"
 
     if args.repair:
-        repair_prompt = ee.build_empirical_repair_prompt(
-            candidate_code,
-            critique,
-            proposal_prompt,
-            artifact_kind=artifact_kind,
-        )
+        if artifact_kind == "markdown":
+            repair_prompt = _build_markdown_repair_prompt(
+                candidate_code,
+                critique,
+                proposal_prompt,
+                markdown_checks or {},
+            )
+            repair_system = (
+                "Return ONLY minimal targeted JSON edits for the Markdown prompt, "
+                "preserving the outer copy fence, ablation anchors, and all unrelated text."
+            )
+        else:
+            repair_prompt = ee.build_empirical_repair_prompt(
+                candidate_code,
+                critique,
+                proposal_prompt,
+                artifact_kind=artifact_kind,
+            )
+            repair_system = "Apply minimal targeted empirical repairs preserving the core mechanism."
         output_obj["repair_prompt"] = repair_prompt
         if not args.dry_run and critique.needs_repair:
-            output_obj["repaired_raw"] = run_claude_fresh(
+            repaired_raw = run_claude_fresh(
                 repair_prompt,
-                system_prompt="Apply minimal targeted empirical repairs preserving the core mechanism.",
+                system_prompt=repair_system,
                 model=args.model,
                 timeout=args.timeout,
             )
+            output_obj["repaired_raw"] = repaired_raw
+            if artifact_kind == "markdown":
+                from clear_reason_eval import parse_json_output
+
+                try:
+                    parsed_edits = parse_json_output(repaired_raw)
+                    ok_edit, edit_errors, _ = validate_markdown_repair_edits(
+                        candidate_code, parsed_edits.get("edits", [])
+                    )
+                    output_obj["repair_validation"] = {
+                        "valid": ok_edit,
+                        "errors": edit_errors,
+                        "edit_count": len(parsed_edits.get("edits", []))
+                        if isinstance(parsed_edits.get("edits"), list)
+                        else 0,
+                    }
+                except Exception as exc:  # noqa: BLE001
+                    output_obj["repair_validation"] = {
+                        "valid": False,
+                        "errors": [f"Failed to parse targeted JSON edits: {exc}"],
+                        "edit_count": 0,
+                    }
 
     rendered = json.dumps(output_obj, indent=2, ensure_ascii=False)
     if args.output:
@@ -1158,13 +1518,29 @@ def cmd_shards(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 def cmd_ablate(args: argparse.Namespace) -> int:
+    from clear_reason_eval import get_rubric_templates
+
     ee = ensure_epistemicevolution(args.ee_src)
     deck = load_deck_or_default(ee, args.deck)
+    rubric = getattr(args, "rubric", "socratic") or "socratic"
+    pass_indicators = bool(getattr(args, "pass_indicators", False))
+    timeout = int(getattr(args, "timeout", 300) or 300)
+    get_rubric_templates(rubric)
     items = load_cr_corpora(
         args.corpus,
         args.corpus_extra,
         limit_per_type=args.limit,
         include_sibling_defaults=(args.corpus is None),
+    )
+
+    call_ledger = _CallLedger(getattr(args, "max_total_calls", None))
+    item_cache: dict[str, dict[str, Any]] = {}
+    cache_lock = threading.Lock()
+    rules_path = _resolve_rules_path()
+    rules_sha256 = (
+        _sha256_str(rules_path.read_text(encoding="utf-8"))
+        if rules_path is not None
+        else None
     )
 
     def eval_fn(candidate_deck: Any) -> dict[str, Any]:
@@ -1175,7 +1551,13 @@ def cmd_ablate(args: argparse.Namespace) -> int:
             items,
             model=args.model,
             judge_model=args.judge_model,
+            rubric=rubric,
+            pass_indicators=pass_indicators,
             max_workers=1,
+            timeout=timeout,
+            call_ledger=call_ledger,
+            item_cache=item_cache,
+            cache_lock=cache_lock,
         )
 
     baseline, attributions = ee.ablate_skill_deck(
@@ -1191,6 +1573,21 @@ def cmd_ablate(args: argparse.Namespace) -> int:
         "active_cards": len(deck.active_cards()),
         "rendered_chars": len(deck.render_prompt()),
         "items_evaluated": len(items),
+        "artifact_provenance": {
+            "evaluated_artifact": "skill_deck_plus_rules",
+            "rubric": rubric,
+            "pass_indicators": pass_indicators,
+            "rules_path": str(rules_path.relative_to(REPO_ROOT))
+            if rules_path is not None and rules_path.is_relative_to(REPO_ROOT)
+            else (str(rules_path) if rules_path is not None else None),
+            "rules_sha256": rules_sha256,
+            "held_out_v4_eval_required": True,
+            "note": (
+                "Scores reflect the rendered SkillDeck plus logic rules, not the assembled "
+                "prompts/v4_2026.md prompt. Confirm any improvement with a separate held-out "
+                "evaluation on the assembled v4 prompt via scripts/clear_reason_eval.py."
+            ),
+        },
         "baseline": {
             "score": baseline["score"],
             "regimes": baseline.get("regimes") or baseline.get("slice_scores") or {},
@@ -1208,6 +1605,8 @@ def cmd_ablate(args: argparse.Namespace) -> int:
         )
         result_obj["prune_report"] = prune_report
         result_obj["pruned_deck"] = pruned_deck.to_dict()
+
+    result_obj["cost_breakdown"] = call_ledger.to_dict()
 
     rendered = json.dumps(result_obj, indent=2, ensure_ascii=False)
     if args.output:
@@ -1427,8 +1826,15 @@ def _make_dry_run_llms(base_deck: Any, ee: Any) -> tuple[Any, Any]:
     return mock_llm, mock_critic
 
 
-def _make_live_llms(model: str, critic_model: str, timeout: int) -> tuple[Any, Any]:
+def _make_live_llms(
+    model: str,
+    critic_model: str,
+    timeout: int,
+    call_ledger: _CallLedger | None = None,
+) -> tuple[Any, Any]:
     def live_llm(user_prompt: str, system_prompt: str, effort: str = "medium") -> str:
+        if call_ledger is not None:
+            call_ledger.reserve("proposer")
         return run_claude_fresh(
             user_prompt,
             system_prompt=system_prompt,
@@ -1437,6 +1843,8 @@ def _make_live_llms(model: str, critic_model: str, timeout: int) -> tuple[Any, A
         )
 
     def live_critic(user_prompt: str, system_prompt: str, effort: str = "medium") -> str:
+        if call_ledger is not None:
+            call_ledger.reserve("critic")
         return run_claude_fresh(
             user_prompt,
             system_prompt=system_prompt,
@@ -1447,9 +1855,35 @@ def _make_live_llms(model: str, critic_model: str, timeout: int) -> tuple[Any, A
     return live_llm, live_critic
 
 
+def _save_seed_eval_cache(
+    cache_path: pathlib.Path,
+    run_fingerprint: str,
+    item_cache: dict[str, dict[str, Any]],
+    cache_lock: threading.Lock,
+) -> None:
+    with cache_lock:
+        snapshot = dict(item_cache)
+    payload = {
+        "run_fingerprint": run_fingerprint,
+        "entries": snapshot,
+    }
+    cache_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
 def cmd_evolve(args: argparse.Namespace) -> int:
+    from clear_reason_eval import get_rubric_templates
+
     ee = ensure_epistemicevolution(args.ee_src)
     base_deck = load_deck_or_default(ee, args.deck)
+    rubric = getattr(args, "rubric", "socratic") or "socratic"
+    pass_indicators = bool(getattr(args, "pass_indicators", False))
+    templates = get_rubric_templates(rubric)
+    timeout = int(getattr(args, "timeout", 300) or 300)
+    max_total_calls = getattr(args, "max_total_calls", None)
+
     items = load_cr_corpora(
         args.corpus,
         args.corpus_extra,
@@ -1465,16 +1899,173 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     )
     shard_names = list(plan["shard_names"])
 
+    batch_size = args.batch_size if args.batch_size > 0 else (2 if args.max_llm_calls <= 6 else 4)
+    rules_path = _resolve_rules_path()
+    rules_sha256 = (
+        _sha256_str(rules_path.read_text(encoding="utf-8"))
+        if rules_path is not None
+        else None
+    )
+    rules_rel = (
+        str(rules_path.relative_to(REPO_ROOT))
+        if rules_path is not None and rules_path.is_relative_to(REPO_ROOT)
+        else (str(rules_path) if rules_path is not None else None)
+    )
+    rubric_template_sha256 = {
+        "judge_system": _sha256_str(templates["judge_system"]),
+        "judge_user": _sha256_str(templates["judge_user"]),
+    }
+
+    fingerprint_payload = {
+        "mode": "dry_run" if args.dry_run else "live",
+        "evaluated_artifact": "skill_deck_plus_rules",
+        "seed_deck_sha256": _sha256_str(base_deck.to_json()),
+        "rules_path": rules_rel,
+        "rules_sha256": rules_sha256,
+        "ordered_items": [[str(it["id"]), _canonical_sha256(it)] for it in items],
+        "shard_plan": {
+            "shard_names": shard_names,
+            "shard_sizes": list(plan["shard_sizes"]),
+            "shard_lists": [list(s) for s in shard_lists],
+        },
+        "model": args.model,
+        "critic_model": args.critic_model,
+        "judge_model": args.judge_model,
+        "rubric": rubric,
+        "pass_indicators": pass_indicators,
+        "rubric_template_sha256": rubric_template_sha256,
+        "backbone": args.backbone,
+        "no_critic": bool(args.no_critic),
+        "seed": int(args.seed),
+        "batch_size": int(batch_size),
+        "timeout": timeout,
+        "max_cards": 16,
+        "max_chars": 12_000,
+    }
+    run_fingerprint = _canonical_sha256(fingerprint_payload)
+
+    out_dir = pathlib.Path(args.out_dir)
+    fp_path = out_dir / "run_fingerprint.json"
+    cache_path = out_dir / "seed_eval_cache.json"
+    existing_run_files = [
+        p
+        for p in (
+            fp_path,
+            out_dir / "epistemic_state.json",
+            out_dir / "specevolve_journal.jsonl",
+            out_dir / "evolve_report.json",
+        )
+        if p.exists()
+    ]
+
+    if args.resume:
+        if not out_dir.exists():
+            raise FileNotFoundError(f"Cannot resume evolve — directory not found: {out_dir}")
+        if not fp_path.exists():
+            raise ValueError(
+                f"Cannot safely resume evolve: missing immutable fingerprint {fp_path}. "
+                "Start a new --out-dir instead of resuming an unfingerprinted journal."
+            )
+        try:
+            saved_fp_doc = json.loads(fp_path.read_text(encoding="utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(
+                f"Cannot safely resume evolve: unreadable {fp_path}: {exc}"
+            ) from exc
+        saved_fp = saved_fp_doc.get("run_fingerprint")
+        if not saved_fp or saved_fp != run_fingerprint:
+            saved_payload = saved_fp_doc.get("payload") or {}
+            diffs: list[str] = []
+            for key in sorted(set(saved_payload) | set(fingerprint_payload)):
+                if saved_payload.get(key) != fingerprint_payload.get(key):
+                    diffs.append(
+                        f"  - {key}: saved={saved_payload.get(key)!r} != current={fingerprint_payload.get(key)!r}"
+                    )
+            detail = "\n".join(diffs) if diffs else "  - (fingerprint hash mismatch)"
+            raise ValueError(
+                f"Cannot resume evolve: run fingerprint mismatch against {fp_path} "
+                f"(saved={str(saved_fp)[:12]}..., current={run_fingerprint[:12]}...).\n"
+                f"Mismatched fields:\n{detail}\n"
+                "Create a separate --out-dir or restore matching mode/inputs/rubric/settings."
+            )
+    else:
+        if existing_run_files:
+            raise FileExistsError(
+                f"Output directory already contains evolution artifacts: {out_dir}. "
+                "Pass --resume to continue a compatible run, or choose a separate --out-dir."
+            )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if not fp_path.exists():
+        fp_path.write_text(
+            json.dumps(
+                {
+                    "run_fingerprint": run_fingerprint,
+                    "payload": fingerprint_payload,
+                },
+                indent=2,
+                ensure_ascii=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+    item_cache: dict[str, dict[str, Any]] = {}
+    cache_lock = threading.Lock()
+    if args.resume and cache_path.exists():
+        try:
+            cache_doc = json.loads(cache_path.read_text(encoding="utf-8"))
+            if (
+                cache_doc.get("run_fingerprint") == run_fingerprint
+                and isinstance(cache_doc.get("entries"), dict)
+            ):
+                item_cache.update(cache_doc["entries"])
+        except Exception as exc:  # noqa: BLE001
+            raise ValueError(
+                f"Cannot safely load seed evaluation cache {cache_path}: {exc}"
+            ) from exc
+
+    call_ledger = _CallLedger(max_total_calls)
+    budget_error_holder: list[str] = []
+
+    if not args.dry_run and call_ledger.max_total_calls is None:
+        base_sha = _sha256_str(base_deck.render_prompt())
+        uncached_seed = sum(
+            1 for it in items if _item_cache_key(base_sha, it) not in item_cache
+        )
+        print(
+            f"Warning: --max-total-calls is not set for live evolve. "
+            f"Uncached seed evaluation alone requires {2 * uncached_seed} provider calls "
+            f"({uncached_seed} generation + {uncached_seed} judge), counted separately from "
+            f"--max-llm-calls={args.max_llm_calls} (optimizer layer).",
+            file=sys.stderr,
+            flush=True,
+        )
+
     def eval_items_fn(deck: Any, subset_items: list[dict[str, Any]]) -> dict[str, Any]:
         if args.dry_run:
             return evaluate_deck_behavioral(deck, subset_items)
-        return evaluate_deck_live(
-            deck,
-            subset_items,
-            model=args.model,
-            judge_model=args.judge_model,
-            max_workers=1,
-        )
+        try:
+            return evaluate_deck_live(
+                deck,
+                subset_items,
+                model=args.model,
+                judge_model=args.judge_model,
+                rubric=rubric,
+                pass_indicators=pass_indicators,
+                max_workers=1,
+                timeout=timeout,
+                call_ledger=call_ledger,
+                item_cache=item_cache,
+                cache_lock=cache_lock,
+            )
+        except TotalCallBudgetExceeded as exc:
+            with cache_lock:
+                if not budget_error_holder:
+                    budget_error_holder.append(str(exc))
+            if item_cache:
+                _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
+            raise
 
     def full_eval_fn(deck: Any) -> dict[str, Any]:
         return eval_items_fn(deck, items)
@@ -1501,6 +2092,24 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         max_cards=16,
         max_chars=12_000,
     )
+
+    cached_seed_records: list[Any] = []
+    orig_seed_candidates = adapter.seed_candidates
+
+    def _cached_seed_candidates() -> list[Any]:
+        if cached_seed_records:
+            return list(cached_seed_records)
+        if budget_error_holder:
+            raise TotalCallBudgetExceeded(budget_error_holder[0])
+        records = orig_seed_candidates()
+        if budget_error_holder and any(rec.score is None for rec in records):
+            raise TotalCallBudgetExceeded(budget_error_holder[0])
+        cached_seed_records.extend(records)
+        if not args.dry_run and item_cache:
+            _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
+        return list(records)
+
+    adapter.seed_candidates = _cached_seed_candidates  # type: ignore[method-assign]
 
     def speceval_factory() -> tuple[Any, list[tuple[Any, Any]]]:
         probes: list[Any] = []
@@ -1577,7 +2186,7 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         )
         se = ee.SpecEval(probes, policy=policy, score_bounds=(0.0, 2.0), seed=args.seed)
 
-        # Warm-start seed records from the shard partition without inflating se.results
+        # Warm-start seed records from the single cached seed score vector (0 extra live calls)
         seeds = adapter.seed_candidates()
         seed_pairs: list[tuple[Any, Any]] = []
         for srec in seeds:
@@ -1591,9 +2200,22 @@ def cmd_evolve(args: argparse.Namespace) -> int:
                 "failure_traces": list(srec.failure_traces),
                 "extra": dict(srec.extra),
             }
+            seed_item_scores = dict(srec.item_scores)
+            have_all_items = all(str(items[i]["id"]) in seed_item_scores for s_idxs in shard_lists for i in s_idxs)
             for sname, s_idxs in zip(shard_names, shard_lists):
                 subset = [items[i] for i in s_idxs]
-                sh_res = eval_items_fn(s_deck, subset)
+                if have_all_items:
+                    sub_records = {
+                        str(it["id"]): {
+                            "score": seed_item_scores[str(it["id"])],
+                            "regime": it.get("regime") or infer_regime(it, it.get("corpus_path", "")),
+                            "justification": "",
+                        }
+                        for it in subset
+                    }
+                    sh_res = _aggregate_item_records(subset, sub_records, eval_cpu_s=0.0)
+                else:
+                    sh_res = eval_items_fn(s_deck, subset)
                 probe_scalars[sname] = float(sh_res["score"])
                 probe_costs[sname] = float(len(subset))
                 shard_meta[f"{sname}_regimes"] = dict(sh_res["regime_scores"])
@@ -1639,11 +2261,9 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     if args.dry_run:
         llm_fn, critic_llm_fn = _make_dry_run_llms(base_deck, ee)
     else:
-        llm_fn, critic_llm_fn = _make_live_llms(args.model, args.critic_model, args.timeout)
-
-    out_dir = pathlib.Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    batch_size = args.batch_size if args.batch_size > 0 else (2 if args.max_llm_calls <= 6 else 4)
+        llm_fn, critic_llm_fn = _make_live_llms(
+            args.model, args.critic_model, timeout, call_ledger=call_ledger
+        )
 
     config = ee.EpistemicConfig(
         max_cycles=args.max_cycles,
@@ -1666,9 +2286,13 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         config,
         speceval_factory=speceval_factory,
         resume=args.resume,
+        budget_exhausted_fn=call_ledger.budget_exhausted,
         critic_llm_fn=critic_llm_fn,
     )
     summary = eng.run()
+
+    if not args.dry_run and item_cache:
+        _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
 
     # Exercise evaluate_via_speceval + format_asi / format_batch_asi on best candidate
     best_entry = eng.best_entry()
@@ -1699,9 +2323,35 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     asi_report = f"{best_asi}\n\nBATCH ASI:\n{batch_asi}".strip()
     (out_dir / "asi_report.txt").write_text(asi_report + "\n", encoding="utf-8")
 
+    optimizer_llm_calls = None
+    if isinstance(summary, dict):
+        for k in ("llm_calls", "n_llm_calls", "total_llm_calls"):
+            if isinstance(summary.get(k), (int, float)):
+                optimizer_llm_calls = int(summary[k])
+                break
+
     output_payload = {
         "mode": "dry_run" if args.dry_run else "live",
         "out_dir": str(out_dir),
+        "run_fingerprint": run_fingerprint,
+        "artifact_provenance": {
+            "evaluated_artifact": "skill_deck_plus_rules",
+            "rubric": rubric,
+            "pass_indicators": pass_indicators,
+            "rules_path": rules_rel,
+            "rules_sha256": rules_sha256,
+            "held_out_v4_eval_required": True,
+            "note": (
+                "Scores reflect the rendered SkillDeck plus logic rules, not the assembled "
+                "prompts/v4_2026.md prompt. Confirm any deck improvement with a separate held-out "
+                "evaluation on the assembled v4 prompt via scripts/clear_reason_eval.py with the "
+                "matching rubric."
+            ),
+        },
+        "cost_breakdown": call_ledger.to_dict(
+            optimizer_llm_calls=optimizer_llm_calls,
+            max_llm_calls_optimizer=args.max_llm_calls,
+        ),
         "best_deck_path": str(out_dir / "best_deck.json"),
         "best_deck_valid": best_valid,
         "best_deck_active_cards": len(best_deck.active_cards()),
@@ -1757,14 +2407,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_critic = sub.add_parser(
         "critic",
         parents=[common_ee],
-        help="Run fresh-context empirical critic audit on a prompt or SkillDeck.",
+        help="Run fresh-context empirical critic audit on a prompt, Markdown doc, or SkillDeck.",
     )
-    p_critic.add_argument("--target", required=True, help="Path to prompt markdown or SkillDeck JSON.")
+    p_critic.add_argument("--target", required=True, help="Path to prompt markdown, code, or SkillDeck JSON.")
     p_critic.add_argument(
         "--artifact-kind",
-        choices=("code", "skill_deck"),
+        choices=("code", "skill_deck", "markdown"),
         default=None,
-        help="Artifact kind (auto-detected if omitted).",
+        help="Artifact kind (auto-detected if omitted; .md routes to 'markdown').",
     )
     p_critic.add_argument("--model", default="claude-sonnet-4-6", help="Divergent critic model (D3).")
     p_critic.add_argument("--proposal-prompt", default="", help="Task/evidence context string or path.")
@@ -1812,6 +2462,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_ablate.add_argument("--dry-run", action="store_true", help="Use deterministic behavioral evaluator.")
     p_ablate.add_argument("--model", default="claude-sonnet-4-6")
     p_ablate.add_argument("--judge-model", default="claude-sonnet-4-6")
+    p_ablate.add_argument(
+        "--rubric",
+        choices=("socratic", "v4_b5", "bullshit", "logic_book"),
+        default="socratic",
+        help="Judge rubric preset for live evaluation (default: socratic).",
+    )
+    p_ablate.add_argument(
+        "--pass-indicators",
+        action="store_true",
+        default=False,
+        help="Include good_formalization_indicators in live judge prompts.",
+    )
+    p_ablate.add_argument("--timeout", type=int, default=300)
+    p_ablate.add_argument(
+        "--max-total-calls",
+        type=int,
+        default=None,
+        help="Hard cap on total live provider calls (generation + judge).",
+    )
     p_ablate.add_argument("--output", default="", help="Optional path to save ablation/prune JSON.")
 
     # 5. evolve
@@ -1831,7 +2500,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_evolve.add_argument("--shard-sizes", default="", help="Optional comma-separated shard sizes.")
     p_evolve.add_argument("--out-dir", default="runs/epistemic_evolve_cr", help="Journal/artifact dir.")
     p_evolve.add_argument("--max-cycles", type=int, default=1)
-    p_evolve.add_argument("--max-llm-calls", type=int, default=6)
+    p_evolve.add_argument("--max-llm-calls", type=int, default=6, help="Optimizer-layer proposer/critic LLM call budget.")
+    p_evolve.add_argument(
+        "--max-total-calls",
+        type=int,
+        default=None,
+        help="Hard cap on total live provider calls (proposer + critic + eval generation + eval judge).",
+    )
     p_evolve.add_argument("--batch-size", type=int, default=0, help="Proposals per cycle (0=auto).")
     p_evolve.add_argument(
         "--backbone",
@@ -1842,9 +2517,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_evolve.add_argument("--model", default="claude-sonnet-4-6")
     p_evolve.add_argument("--critic-model", default="claude-sonnet-4-6")
     p_evolve.add_argument("--judge-model", default="claude-sonnet-4-6")
+    p_evolve.add_argument(
+        "--rubric",
+        choices=("socratic", "v4_b5", "bullshit", "logic_book"),
+        default="socratic",
+        help="Judge rubric preset for live evaluation (default: socratic).",
+    )
+    p_evolve.add_argument(
+        "--pass-indicators",
+        action="store_true",
+        default=False,
+        help="Include good_formalization_indicators in live judge prompts.",
+    )
     p_evolve.add_argument("--timeout", type=int, default=300)
     p_evolve.add_argument("--no-critic", action="store_true", help="Disable empirical critic review.")
-    p_evolve.add_argument("--resume", action="store_true", help="Resume from existing --out-dir journal.")
+    p_evolve.add_argument("--resume", action="store_true", help="Resume from existing --out-dir journal (requires matching run_fingerprint.json).")
     p_evolve.add_argument("--dry-run", action="store_true", help="Run deterministic offline evolution loop.")
 
     return parser

@@ -177,10 +177,16 @@ wearing the user's rule.
 
 ### C5 · Changed · §f Implicit Context, Protocol step 2
 
-Implicit premises are marked by whose they are: **[IMPLICIT - TEXT]** (the
-argument needs it to be valid; subtypes [IMPLICIT - TEXT - BACKGROUND] and
-[IMPLICIT - TEXT - CAUSAL CONNECTION]) versus **[IMPLICIT - CR]** (CR needed it
-to formalize). When unsure, tag it CR.
+Implicit premises are marked by whose they are. *(Original v4 phrasing — now
+superseded by post-audit §f: `[IMPLICIT - TEXT]` for premises "the argument
+needs to be valid" vs. `[IMPLICIT - CR]` for what "CR needed to formalize".)*
+**Current criterion**: tag **[IMPLICIT - TEXT]** only when a named textual cue
+warrants attributing that particular commitment to the text (preserving subtypes
+`[IMPLICIT - TEXT - BACKGROUND]` and `[IMPLICIT - TEXT - CAUSAL CONNECTION]`),
+not merely because the inference needs it; tag **[IMPLICIT - CR]** for CR's
+formalization choices (domain restrictions, reading choices, mergers) and
+proposed repairs, assessing the stated inference separately from any CR repair.
+When unsure, tag it CR.
 
 **Why.** In the trial, 52% rated the recommendation more their own, while 77%
 justified their choices in the agent's words (pp. 11–12). A premise CR
@@ -299,7 +305,7 @@ that tells a working v4 from a ritual.
 | B2 Tiebreaker ablation | Tie cases with C4's ordering rules on vs. off, on two or more models | Whether this ordering intervention decides or decorates: score semantic reading walked first, preservation list, Tiebreaker 2 use after an actual T1 tie, and warranted indeterminacy (report final preference separately) | First-walk selections, preservation lists, and warranted indeterminacy shift with the rules and converge under them, distinct from final preference |
 | B3 Survey calibration | Walk a random sample of forks the survey predicted change nothing | How often pruning predictions are wrong | A miss rate, reported by text type |
 | B4 Context independence | Run the same review in a fresh context and in an inherited one | Agenda adoption between models | Fresh reviews raise forks the first model never nominated |
-| B5 Second-level contrast rubric | Score each load-bearing fork: unchosen branch's assumptions stated; written from inside a walk; no rebuttal in the same step | Extends CR bench's original question to foreclosure that is marked but one-sided | All three present |
+| B5 Second-level contrast rubric | Score each load-bearing fork *(original "unchosen branch only" wording superseded)*: for **each walked reading, including the first**, assumptions and purpose stated from inside that reading with no same-step rebuttal; exempt genuinely untriggered walks and treat OPEN as unresolved | Extends CR bench's original question to foreclosure that is marked but one-sided | Symmetric inside-walk criteria met on every walked reading (with untriggered walks exempted and OPEN unresolved) |
 
 ## Walked and rejected
 
@@ -337,8 +343,10 @@ Most of v3 stays as written, and several parts become inputs to the walks.
 - **logic_rules.md**: `prompts/logic_rules.md` remains unchanged for `v10_2025`
   and `v3_*`; `v4_2026` uses a v4-isolated refined copy at
   `prompts/v4/logic_rules.md` (see Repository notes), where formal `→I`
-  (`[P … Q] ⊢ P → Q`) and `∨E` provide the object-level formal basis for
-  scoped-walk discharge (distinct from metalevel `R1 → …` verdict scoping).
+  (`[P … Q] ⊢ P → Q`) is object-level (distinct from metalevel `R1 → …` verdict
+  scoping) and `∨E` licenses an unconditional conclusion only when shared
+  premises establish a covering disjunction in a fixed interpretation and each
+  case derives the same formula.
 - **Example Transformations**: no longer unchanged from v3—Examples 1–3 were all
   updated for v4 (O9 addressed; see Repository notes).
 
@@ -459,19 +467,12 @@ How the changelog maps onto this test suite:
     notation variants, and tightened Usage Guidelines (system-scoped
     equivalences, validity vs. countermodel in predicate logic, named system +
     frame conditions in modal logic).
-  - `test_corpus.json`: fixed the `ep_simple` Bayesian base-rate prompt.
-  - `scripts/ablate.py` & `scripts/clear_reason_eval.py`: ensured clean
-    section-ablation isolation, removed B2 tiebreaker leakage across ablated
-    variants, unwrapped `prompts/v4_2026.md`'s outer Markdown copy-block at
-    assembly time, added opt-in `--rubric` (`socratic`, `v4_b5`, `bullshit`,
-    `logic_book`) on `grade`/`compare`, fixed multi-run `compare` handling,
-    switched `aggregate` to select the latest grade/compare artifacts, and fixed
-    `--dry-run` behavior.
+  - `test_corpus.json`: fixed the `ep_simple` Bayesian base-rate rubric/indicators (leaving `text` verbatim).
+  - `test_corpus_controls.json`: added a 3-item companion matched-pair corpus (coherent operational-definition control, unlicensed sense-switch, genuine failure) for use with `--corpus-extra --rubric bullshit` without modifying frozen `test_corpus_bullshit.json`.
+  - `scripts/ablate.py` & `scripts/clear_reason_eval.py`: ensured clean section-ablation isolation with local seam-only blank-line collapse (preserving unrelated lines outside removed spans, and distinguishing section removal from behavior-wide removal), removed all residual B2 tiebreaker cues across `v4_no_default_determination` (including `**Survey & Tiebreaker Working**` → `**Survey**` and Example 2's parenthetical Tiebreaker 1 reference), unwrapped `prompts/v4_2026.md`'s outer Markdown copy-block at assembly time (omitting the preceding outer H1 heading to match manual block copy; `--assembly-mode legacy` preserves exact `ebfbe86` replay of all 13 historical versions), recorded `assembly_revision` and per-input SHA-256 hashes, added opt-in `--rubric` (`socratic`, `v4_b5`, `bullshit`, `logic_book`) on `grade`/`compare` (keeping the 4 historical Socratic strings byte-identical; aligning `v4_b5` with symmetric inside-walk contrasts and cue-warranted `TEXT` attribution; aligning `bullshit` to credit coherent controls and penalize invented defects), enforced fail-closed immutable resume fingerprinting on `collect`/`grade`/`compare` before writing metadata or making calls, fixed multi-run `compare` handling, switched `aggregate` to select the latest grade/compare artifacts, and fixed `--dry-run` behavior.
   - `viewer/clear_reason.html`: fixed repeat-index handling.
-  - `scripts/epistemic_evolve_cr.py` & `tests/test_clear_reason_suite.py`: added
-    the `EpistemicEvolution` harness (`export-deck`, `critic`, `shards`,
-    `ablate`, `evolve`), finite/SpecEvolve formal checks, and the `unittest`
-    regression suite.
+  - `scripts/epistemic_evolve_cr.py` & `tests/test_clear_reason_suite.py`: added the `EpistemicEvolution` harness (`export-deck`, `critic`, `shards`, `ablate`, `evolve`) with fail-closed resume fingerprinting, single-pass cached seed score vector (1× instead of 3× seed evaluation), `--timeout` propagation, separate optimizer vs. evaluation provider call accounting + `--max-total-calls` guard, explicit `skill_deck_plus_rules` artifact provenance + `--rubric` support, and Markdown prompt auto-detection + targeted JSON-edit repair prompt and validator (checking outer fence, ablation anchors, and unchanged unrelated text); added finite/SpecEvolve formal checks, frozen SHA-256 manifest, legacy assembly parity, formula-parsed Example 3 mutation tests, and the `unittest` regression suite.
+  - **PR #3 peer-review refinements** (GPT-6.3 Astra Ultra): added `∨E` covering-disjunction + fixed-interpretation requirement and joint-flip interaction handling in `§d.1` steps 3–4 (mirrored in `prompts/v4/logic_rules.md`); fixed Example 2's repeated `"P2 is not established"` misidentification to name `B₂ = (A → H)` (`[IMPLICIT - CR]`) with separate evidential `A ↝ H` (`[IMPLICIT - CR]`), refined `G(x)` ("at this party") and invitee-domain `SURVEYED` notes, replaced `"aggregate enjoyment"` with `"every attendee's enjoyment"`, and made Tiebreaker 1's link count and repair-rule `0` score explicit; kept Example 3's `4. E [IMPLICIT - CR]` separate while fixing Iteration 4's compressed English gloss, factive-reading attribution on `"Scientists have proven"`, mixed-cause wording on `"real"`, Iteration 3 bridge-evidence notes, line 1019 speaker-attribution wording, and Fork Ledger `ineffective` vs. `inferior` / `OPEN` phrasing; coordinated deductive vs. non-deductive inferential-force dispatch across `prompts/v4_2026.md` and separated exact formal relations (Bayes' identity where `P(E) > 0`, stipulated transitive ordering) from ampliative patterns in `prompts/v4/logic_rules.md`; refined operational-definition scope and aligned `C5`, `B5`, `v4_b5`, `bullshit`, and the 14-card `SkillDeck`.
 - **O9 (worked v4 example)**: addressed. Example 2 (the party) is rewritten
   with a survey, tiebreaker working, a scoped first walk, a rival walk with
   its second-level contrast, discharges, the Fork Ledger, branch-indexed
