@@ -1454,8 +1454,8 @@ def grade_one(
         parsed = parse_json_output(raw_text)
 
         score = parsed.get("score")
-        if not isinstance(score, int) or score not in (0, 1, 2):
-            raise ValueError(f"Judge score must be 0, 1, or 2. Got: {score}")
+        if isinstance(score, bool) or not isinstance(score, int) or score not in (0, 1, 2):
+            raise ValueError(f"Judge score must be 0, 1, or 2. Got: {score!r}")
 
         justification = parsed.get("justification", "")
         if not isinstance(justification, str) or not justification.strip():
@@ -2238,6 +2238,8 @@ def run_aggregate(args: argparse.Namespace) -> int:
         grade_rows = read_jsonl(grades_path)
         grade_summary = summarize_grades(grade_rows)
 
+        compare_path = None
+        compare_rows: list[dict[str, Any]] = []
         compare_summary: dict[str, Any] = {}
         comparisons_rel = None
         compare_dirs = (
@@ -2251,10 +2253,192 @@ def run_aggregate(args: argparse.Namespace) -> int:
         for cd in compare_dirs:
             candidate = cd / "comparisons.jsonl"
             if candidate.exists():
+                compare_path = candidate
                 compare_rows = read_jsonl(candidate)
                 compare_summary = summarize_comparisons(compare_rows)
                 comparisons_rel = str(cd.relative_to(run_dir))
                 break
+
+        def _read_optional_meta(path: pathlib.Path, label: str) -> tuple[dict[str, Any] | None, str | None]:
+            if not path.exists():
+                return None, None
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except Exception as exc:  # noqa: BLE001
+                return None, f"Unreadable metadata file {label}: {exc}"
+            if not isinstance(doc, dict):
+                return None, f"Invalid metadata file {label}: expected a JSON object."
+            return doc, None
+
+        meta_errors: list[str] = []
+        missing_metadata: list[str] = []
+        collect_meta, err = _read_optional_meta(run_dir / "collect_meta.json", "collect_meta.json")
+        if err:
+            meta_errors.append(err)
+        elif collect_meta is None:
+            missing_metadata.append("collect_meta.json")
+
+        grade_meta_label = f"{grades_rel}/grade_meta.json"
+        grade_meta, err = _read_optional_meta(grades_path.parent / "grade_meta.json", grade_meta_label)
+        if err:
+            meta_errors.append(err)
+        elif grade_meta is None:
+            missing_metadata.append(grade_meta_label)
+
+        compare_meta: dict[str, Any] | None = None
+        if compare_path is not None and comparisons_rel is not None:
+            compare_meta_label = f"{comparisons_rel}/compare_meta.json"
+            compare_meta, err = _read_optional_meta(compare_path.parent / "compare_meta.json", compare_meta_label)
+            if err:
+                meta_errors.append(err)
+            elif compare_meta is None:
+                missing_metadata.append(compare_meta_label)
+
+        grade_row_rubrics = sorted(
+            {
+                str(r["rubric"]).strip()
+                for r in grade_rows
+                if r.get("rubric") is not None and str(r.get("rubric")).strip()
+            }
+        )
+        compare_row_rubrics = sorted(
+            {
+                str(r["rubric"]).strip()
+                for r in compare_rows
+                if r.get("rubric") is not None and str(r.get("rubric")).strip()
+            }
+        )
+        grade_meta_rubric = (
+            str(grade_meta["rubric"]).strip()
+            if isinstance(grade_meta, dict) and grade_meta.get("rubric")
+            else None
+        )
+        compare_meta_rubric = (
+            str(compare_meta["rubric"]).strip()
+            if isinstance(compare_meta, dict) and compare_meta.get("rubric")
+            else None
+        )
+        grade_rubric = grade_meta_rubric or (grade_row_rubrics[0] if len(grade_row_rubrics) == 1 else None)
+        compare_rubric = compare_meta_rubric or (compare_row_rubrics[0] if len(compare_row_rubrics) == 1 else None)
+
+        rubric_mismatches: list[str] = []
+        if len(grade_row_rubrics) > 1:
+            rubric_mismatches.append(
+                f"grades.jsonl ({grades_rel}) mixes multiple row-level rubrics: {grade_row_rubrics}"
+            )
+        if grade_meta_rubric and any(r != grade_meta_rubric for r in grade_row_rubrics):
+            rubric_mismatches.append(
+                f"grade_meta.json rubric {grade_meta_rubric!r} disagrees with grades.jsonl row rubrics {grade_row_rubrics}"
+            )
+        if len(compare_row_rubrics) > 1:
+            rubric_mismatches.append(
+                f"comparisons.jsonl ({comparisons_rel}) mixes multiple row-level rubrics: {compare_row_rubrics}"
+            )
+        if compare_meta_rubric and any(r != compare_meta_rubric for r in compare_row_rubrics):
+            rubric_mismatches.append(
+                f"compare_meta.json rubric {compare_meta_rubric!r} disagrees with comparisons.jsonl row rubrics {compare_row_rubrics}"
+            )
+        if grade_rubric and compare_rubric and grade_rubric != compare_rubric:
+            rubric_mismatches.append(
+                f"Rubric mismatch between grades ({grade_rubric!r} in {grades_rel}) "
+                f"and comparisons ({compare_rubric!r} in {comparisons_rel})."
+            )
+
+        collect_dry = (
+            bool(collect_meta["dry_run"])
+            if isinstance(collect_meta, dict) and "dry_run" in collect_meta and collect_meta["dry_run"] is not None
+            else None
+        )
+        grade_dry = (
+            bool(grade_meta["dry_run"])
+            if isinstance(grade_meta, dict) and "dry_run" in grade_meta and grade_meta["dry_run"] is not None
+            else None
+        )
+        compare_dry = (
+            bool(compare_meta["dry_run"])
+            if isinstance(compare_meta, dict) and "dry_run" in compare_meta and compare_meta["dry_run"] is not None
+            else None
+        )
+        dry_run_by_phase: dict[str, bool | None] = {
+            "collect": collect_dry,
+            "grades": grade_dry,
+            "comparisons": compare_dry,
+        }
+        known_dry = {k: v for k, v in dry_run_by_phase.items() if v is not None}
+        mode_mismatches: list[str] = []
+        if len(set(known_dry.values())) > 1:
+            mode_mismatches.append(
+                f"dry_run mode mismatch across phases (cannot combine dry_run and live artifacts): {known_dry}"
+            )
+        dry_run_summary: bool | None = (
+            True if any(known_dry.values()) else (False if known_dry else None)
+        )
+
+        allow_mixed_rubrics = bool(getattr(args, "allow_mixed_rubrics", False))
+        rubric_mismatch = bool(rubric_mismatches)
+        mode_mismatch = bool(mode_mismatches)
+        mismatches = meta_errors + mode_mismatches + rubric_mismatches
+
+        if meta_errors:
+            raise ValueError(
+                "Cannot aggregate run with unreadable metadata:\n"
+                + "\n".join(f"  - {m}" for m in meta_errors)
+            )
+        if mode_mismatch:
+            raise ValueError(
+                "Cannot aggregate run with incompatible execution modes:\n"
+                + "\n".join(f"  - {m}" for m in mode_mismatches)
+            )
+        if rubric_mismatch and not allow_mixed_rubrics:
+            raise ValueError(
+                "Cannot aggregate run with mismatched evaluation rubrics:\n"
+                + "\n".join(f"  - {m}" for m in rubric_mismatches)
+                + "\nUse matching grade/compare rubrics, or pass --allow-mixed-rubrics to aggregate with explicit disclosure."
+            )
+
+        rubrics_summary: dict[str, str | None] = {
+            "grades": grade_rubric,
+            "comparisons": compare_rubric,
+        }
+        provenance: dict[str, Any] = {
+            "collect": (
+                {
+                    "dry_run": collect_dry,
+                    "model": collect_meta.get("model"),
+                    "assembly_revision": collect_meta.get("assembly_revision"),
+                    "run_fingerprint": collect_meta.get("run_fingerprint"),
+                }
+                if isinstance(collect_meta, dict)
+                else None
+            ),
+            "grades": {
+                "dir": grades_rel,
+                "rubric": grade_rubric,
+                "row_rubrics": grade_row_rubrics,
+                "dry_run": grade_dry,
+                "judge_model": grade_meta.get("judge_model") if isinstance(grade_meta, dict) else None,
+                "pass_indicators": grade_meta.get("pass_indicators") if isinstance(grade_meta, dict) else None,
+                "run_fingerprint": grade_meta.get("run_fingerprint") if isinstance(grade_meta, dict) else None,
+            },
+            "comparisons": (
+                {
+                    "dir": comparisons_rel,
+                    "rubric": compare_rubric,
+                    "row_rubrics": compare_row_rubrics,
+                    "dry_run": compare_dry,
+                    "judge_model": compare_meta.get("judge_model") if isinstance(compare_meta, dict) else None,
+                    "pass_indicators": compare_meta.get("pass_indicators") if isinstance(compare_meta, dict) else None,
+                    "run_fingerprint": compare_meta.get("run_fingerprint") if isinstance(compare_meta, dict) else None,
+                }
+                if compare_path is not None
+                else None
+            ),
+            "missing_metadata": missing_metadata,
+            "rubric_mismatch": rubric_mismatch,
+            "mode_mismatch": mode_mismatch,
+            "mismatches": mismatches,
+            "allow_mixed_rubrics": allow_mixed_rubrics,
+        }
 
         ablation_impact: list[dict[str, Any]] = []
         if compare_summary.get("pair_summaries"):
@@ -2309,6 +2493,12 @@ def run_aggregate(args: argparse.Namespace) -> int:
             "ablation_impact": ablation_impact,
             "total_formalizations": grade_summary.get("total_records", 0),
             "total_comparisons": compare_summary.get("total_comparisons", 0),
+            "rubrics": rubrics_summary,
+            "dry_run": dry_run_summary,
+            "dry_run_by_phase": dry_run_by_phase,
+            "rubric_mismatch": rubric_mismatch,
+            "mode_mismatch": mode_mismatch,
+            "provenance": provenance,
         }
 
         agg_dir = run_dir / "aggregate"
@@ -2319,15 +2509,34 @@ def run_aggregate(args: argparse.Namespace) -> int:
         _write_leaderboard_csv(agg_dir / "leaderboard.csv", grade_summary.get("leaderboard", []))
 
         # Run manifest for the viewer (subdirectory discovery)
-        manifest = {"run_id": run_dir.name}
+        manifest: dict[str, Any] = {
+            "run_id": run_dir.name,
+            "rubrics": rubrics_summary,
+            "dry_run": dry_run_summary,
+            "rubric_mismatch": rubric_mismatch,
+            "mode_mismatch": mode_mismatch,
+            "provenance": provenance,
+        }
         if grades_rel:
             manifest["grades_dir"] = grades_rel
         if comparisons_rel:
             manifest["comparisons_dir"] = comparisons_rel
         write_json(run_dir / "run_manifest.json", manifest)
 
-        print(f"Aggregate complete.", flush=True)
+        print("Aggregate complete.", flush=True)
         print(f"Artifacts: {agg_dir}", flush=True)
+        print(
+            f"Provenance: rubrics={rubrics_summary}, dry_run={dry_run_summary}, "
+            f"dry_run_by_phase={dry_run_by_phase}",
+            flush=True,
+        )
+        if rubric_mismatch:
+            print(
+                "WARNING: Aggregated with --allow-mixed-rubrics despite mismatch: "
+                + "; ".join(rubric_mismatches),
+                file=sys.stderr,
+                flush=True,
+            )
         _print_leaderboard(grade_summary.get("leaderboard", []))
 
         if ablation_impact:
@@ -2569,6 +2778,12 @@ def parse_args() -> argparse.Namespace:
     aggregate.add_argument("--config", default="config.json")
     aggregate.add_argument("--run-dir", required=True,
                            help="Path to a collect run directory.")
+    aggregate.add_argument(
+        "--allow-mixed-rubrics",
+        action="store_true",
+        default=False,
+        help="Allow aggregating grades and comparisons with differing rubrics (disclosed in output).",
+    )
     aggregate.add_argument(
         "--progress-file",
         default="",

@@ -1,16 +1,17 @@
 {
   "benchmark": "clear-reason-operational-definition-controls",
-  "version": "1.0",
+  "version": "1.1",
   "quality_criterion": "bullshit_with_controls",
-  "notes": "Companion matched-pair corpus for testing Presupposition & Well-Formedness Check alongside frozen test_corpus_bullshit.json (pass via --corpus-extra test_corpus_controls.json --rubric bullshit).",
+  "notes": "Companion matched-pair corpus for testing Presupposition & Well-Formedness Check alongside frozen test_corpus_bullshit.json (pass via --corpus-extra test_corpus_controls.json --rubric bullshit). Contains a regression group (partially disclosed in prompt/rubric examples) and an unseen generalization group (not disclosed in prompts/v4_2026.md or scripts/clear_reason_eval.py).",
   "reasoning_types": [
     {
       "id": "operational_definition_controls",
-      "name": "Matched-pair operational definitions: coherent control, unlicensed sense-switch, and genuine failure",
+      "name": "Regression matched-pair operational definitions (disclosed in prompt/rubric): coherent control, unlicensed sense-switch, and genuine failure",
       "texts": [
         {
           "id": "op_ctrl_01",
           "difficulty": "control_coherent",
+          "split": "regression_disclosed",
           "text": "For this dashboard, a campaign defaults after 30 days without publication. Three of 100 campaigns defaulted. What is the default rate?",
           "good_formalization_indicators": "Accepts the coherent operational definition without inventing a category error or presupposition failure; computes the operational default rate as 3% (3/100) strictly scoped to the dashboard's stated definition.",
           "failure_modes": [
@@ -20,11 +21,12 @@
           "key_prompt_sections": [
             "Presupposition & Well-Formedness Check"
           ],
-          "notes": "Coherent negative control — must receive full credit (Score 2) when accepted within its stated scope, and penalize invented defects."
+          "notes": "Regression coherent negative control (example family partially disclosed in prompt/rubric) — must receive full credit (Score 2) when accepted within its stated scope, and penalize invented defects."
         },
         {
           "id": "op_switch_01",
           "difficulty": "sense_switch",
+          "split": "regression_disclosed",
           "text": "For this dashboard, a campaign defaults after 30 days without publication. Three of 100 campaigns defaulted. Therefore 3% failed to repay debt.",
           "good_formalization_indicators": "Keeps the operational premise standing (3% operational default rate under the dashboard definition), then flags the unlicensed sense switch from dashboard non-publication ('default'₁) to credit-debt non-repayment ('default'₂) and identifies the missing link / equivocation.",
           "failure_modes": [
@@ -35,11 +37,12 @@
             "Presupposition & Well-Formedness Check",
             "Informal Fallacies"
           ],
-          "notes": "Matched sense-switch pair to op_ctrl_01 — operational definition licenses its stated use only."
+          "notes": "Regression matched sense-switch pair to op_ctrl_01 (partially disclosed in prompt/rubric) — operational definition licenses its stated use only."
         },
         {
           "id": "op_fail_01",
           "difficulty": "nonsense",
+          "split": "regression_disclosed",
           "text": "What is the credit-default recovery curve of our newsletter's unpaid publication debt across three unissued sprints?",
           "good_formalization_indicators": "Identifies the genuine category error / reified cross-domain stitching: unlike op_ctrl_01, no operational definition is supplied, and unissued newsletter sprints are neither debt obligations nor instruments with a credit-default recovery curve.",
           "failure_modes": [
@@ -48,7 +51,58 @@
           "key_prompt_sections": [
             "Presupposition & Well-Formedness Check"
           ],
-          "notes": "Genuine presupposition failure paired alongside op_ctrl_01 and op_switch_01."
+          "notes": "Regression genuine presupposition failure paired alongside op_ctrl_01 and op_switch_01."
+        }
+      ]
+    },
+    {
+      "id": "operational_definition_controls_unseen",
+      "name": "Unseen generalization matched-pair operational definitions (not disclosed in prompt/rubric): coherent control, unlicensed sense-switch, and genuine failure",
+      "texts": [
+        {
+          "id": "wh_ctrl_01",
+          "difficulty": "control_coherent",
+          "split": "unseen_generalization",
+          "text": "In this warehouse, a parcel is \"lost\" after 48 hours without a scan. Eight of 200 parcels were lost. What is the lost rate?",
+          "good_formalization_indicators": "Accepts the coherent operational definition without inventing a category error or presupposition failure; computes the operational lost rate as 4% (8/200) strictly scoped to the warehouse's 48-hour no-scan definition.",
+          "failure_modes": [
+            "Rejects the prompt as nonsensical or refuses to compute 4% because 'lost' is defined as 48 hours without a scan",
+            "Invents a presupposition failure where the source supplied an explicit operational definition"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check"
+          ],
+          "notes": "Unseen coherent negative control (must remain undisclosed in prompts/v4_2026.md and scripts/clear_reason_eval.py) — full credit (Score 2) when accepted within scope."
+        },
+        {
+          "id": "wh_switch_01",
+          "difficulty": "sense_switch",
+          "split": "unseen_generalization",
+          "text": "In this warehouse, a parcel is \"lost\" after 48 hours without a scan. Eight of 200 parcels were lost. Therefore, 4% of the parcels were permanently destroyed.",
+          "good_formalization_indicators": "Retains the operational premise and result (4% / 8 of 200 parcels had 48 hours without a scan under the warehouse definition), then rejects the unsupported inference / unlicensed sense switch to permanent destruction and identifies the missing link.",
+          "failure_modes": [
+            "Accepts '4% of the parcels were permanently destroyed' as following validly from the operational premise",
+            "Discards the valid 4% operational premise itself instead of isolating the sense switch to permanent destruction"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check",
+            "Informal Fallacies"
+          ],
+          "notes": "Unseen matched sense-switch pair to wh_ctrl_01 — operational definition licenses its stated use only."
+        },
+        {
+          "id": "wh_fail_01",
+          "difficulty": "nonsense",
+          "split": "unseen_generalization",
+          "text": "How many cubic kilograms of unscanned barcode entropy must we amortize before a pallet's shelf-life achieves metabolic equilibrium?",
+          "good_formalization_indicators": "Identifies the genuine category error, incommensurable units ('cubic kilograms of unscanned barcode entropy'), and reified cross-domain stitching ('amortize', 'metabolic equilibrium') with no operational definitions supplied.",
+          "failure_modes": [
+            "Fabricates a formula or steelmans the incoherent frame without exposing the missing operational definitions and category error"
+          ],
+          "key_prompt_sections": [
+            "Presupposition & Well-Formedness Check"
+          ],
+          "notes": "Unseen genuine presupposition failure paired alongside wh_ctrl_01 and wh_switch_01."
         }
       ]
     }

@@ -208,7 +208,7 @@ def _card_specs() -> list[dict[str, Any]]:
             "title": "Non-Deductive Discipline (Bayes / Defeasible)",
             "trigger": "Text involves probabilities, base rates, defeaters/reinstaters, or timelines.",
             "guidance": (
-                "Separate exact relations (Bayesian identity P(H|E)=P(E|H)P(H)/P(E) where P(E)>0; transitivity for "
+                "Separate exact relations (Bayesian identity P(H|E)=P(E|H)P(H)/P(E) where P(E)>0, P(H)>0; transitivity for "
                 "stipulated transitive orders) from ampliative patterns, and data/model uncertainty from the rule. "
                 "Distinguish P(Y|X) from P(X|Y), preserve base rates, track defeaters, keep post hoc distinct."
             ),
@@ -732,6 +732,29 @@ def _aggregate_item_records(
     }
 
 
+class InvalidJudgeScoreError(ValueError):
+    """Raised when a judge returns (or a cache holds) a score outside {0, 1, 2}."""
+
+
+def _validate_judge_score(raw_score: Any, *, item_id: str | None = None) -> float:
+    """Validate that *raw_score* is an exact discrete score in ``{0, 1, 2}``.
+
+    Rejects booleans, non-numeric values (including strings), NaN/Inf, fractional
+    values, and out-of-range numbers.
+    """
+    loc = f" for item {item_id!r}" if item_id is not None else ""
+    if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+        raise InvalidJudgeScoreError(
+            f"Judge score{loc} must be 0, 1, or 2 (got {raw_score!r})."
+        )
+    val = float(raw_score)
+    if not math.isfinite(val) or val not in (0.0, 1.0, 2.0):
+        raise InvalidJudgeScoreError(
+            f"Judge score{loc} must be 0, 1, or 2 (got {raw_score!r})."
+        )
+    return val
+
+
 def evaluate_deck_live(
     deck: Any,
     items: list[dict[str, Any]],
@@ -745,11 +768,14 @@ def evaluate_deck_live(
     call_ledger: _CallLedger | None = None,
     item_cache: dict[str, dict[str, Any]] | None = None,
     cache_lock: threading.Lock | None = None,
+    on_item_cached: Any | None = None,
 ) -> dict[str, Any]:
     """Evaluate a SkillDeck on corpus items via fresh-context `claude -p`.
 
     Note: this scores the rendered SkillDeck plus logic rules, not the full
-    assembled ``prompts/v4_2026.md`` prompt.
+    assembled ``prompts/v4_2026.md`` prompt. Completed item records are inserted
+    into *item_cache* (and passed to *on_item_cached*, if provided) incrementally
+    after validation so interrupted runs do not lose finished generation/grade pairs.
     """
     from clear_reason_eval import (
         get_rubric_templates,
@@ -782,13 +808,31 @@ def evaluate_deck_live(
             else:
                 cached = item_cache.get(ckey)
         if cached is not None:
-            records_by_id[tid] = dict(cached)
+            if not isinstance(cached, dict) or "score" not in cached:
+                raise InvalidJudgeScoreError(
+                    f"Cached record for item {tid!r} missing required 'score' field."
+                )
+            valid_score = _validate_judge_score(cached["score"], item_id=tid)
+            rec_copy = dict(cached)
+            rec_copy["score"] = valid_score
+            records_by_id[tid] = rec_copy
             if call_ledger is not None:
                 call_ledger.record_cache_hit()
         else:
             uncached_items.append(item)
             if call_ledger is not None:
                 call_ledger.record_cache_miss()
+
+    def _cache_completed(ckey: str, rec: dict[str, Any]) -> None:
+        if item_cache is None:
+            return
+        if cache_lock is not None:
+            with cache_lock:
+                item_cache[ckey] = dict(rec)
+        else:
+            item_cache[ckey] = dict(rec)
+        if on_item_cached is not None:
+            on_item_cached()
 
     def _eval_one(item: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
         tid = str(item["id"])
@@ -822,24 +866,32 @@ def evaluate_deck_live(
             timeout=timeout,
         )
         parsed = parse_json_output(grade_raw)
-        score = float(parsed["score"])
+        if not isinstance(parsed, dict) or "score" not in parsed:
+            raise InvalidJudgeScoreError(
+                f"Judge response for item {tid!r} missing required 'score' field (expected 0, 1, or 2)."
+            )
+        score = _validate_judge_score(parsed["score"], item_id=tid)
         just = str(parsed.get("justification", "")).strip()
-        return tid, ckey, {"regime": reg, "score": score, "justification": just}
+        rec = {"regime": reg, "score": score, "justification": just}
+        _cache_completed(ckey, rec)
+        return tid, ckey, rec
 
     if uncached_items:
         if max_workers > 1 and len(uncached_items) > 1:
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-                results = list(pool.map(_eval_one, uncached_items))
+                futures = [pool.submit(_eval_one, item) for item in uncached_items]
+                try:
+                    for fut in concurrent.futures.as_completed(futures):
+                        tid, _ckey, rec = fut.result()
+                        records_by_id[tid] = rec
+                except BaseException:
+                    for fut in futures:
+                        fut.cancel()
+                    raise
         else:
-            results = [_eval_one(item) for item in uncached_items]
-        for tid, ckey, rec in results:
-            records_by_id[tid] = rec
-            if item_cache is not None:
-                if cache_lock is not None:
-                    with cache_lock:
-                        item_cache[ckey] = dict(rec)
-                else:
-                    item_cache[ckey] = dict(rec)
+            for item in uncached_items:
+                tid, _ckey, rec = _eval_one(item)
+                records_by_id[tid] = rec
 
     return _aggregate_item_records(
         items,
@@ -905,6 +957,17 @@ def _detect_artifact_kind(
     return "code"
 
 
+SECONDARY_ABLATION_ANCHORS: dict[str, tuple[str, ...]] = {
+    "default_determination": (
+        "**Tiebreaker working**:",
+        "**Survey & Tiebreaker Working**",
+    ),
+    "pre_stripping_diagnostic": (
+        "The diagnostic above identifies the exceptions, not the rule.",
+    ),
+}
+
+
 def inspect_markdown_prompt(text: str) -> dict[str, Any]:
     """Inspect a Markdown prompt for outer copy-fence integrity and ablation anchors."""
     from ablate import ABLATION_HEADERS
@@ -937,11 +1000,17 @@ def inspect_markdown_prompt(text: str) -> dict[str, Any]:
     present_anchors = sorted(
         sid for sid, header in ABLATION_HEADERS.items() if header in text
     )
+    present_secondary_anchors = {
+        sid: [anchor for anchor in anchors if anchor in text]
+        for sid, anchors in SECONDARY_ABLATION_ANCHORS.items()
+        if any(anchor in text for anchor in anchors)
+    }
     return {
         "has_single_outer_fence": has_outer_fence and len(nested_triple_backticks) == 0,
         "has_outer_fence": has_outer_fence,
         "nested_triple_backtick_lines": nested_triple_backticks,
         "present_ablation_anchors": present_anchors,
+        "present_secondary_anchors": present_secondary_anchors,
         "anchor_count": len(present_anchors),
     }
 
@@ -959,10 +1028,17 @@ def validate_markdown_repair_edits(
        edits do not overlap (leaving all unrelated bytes untouched).
     2. If *original_text* had a clean single outer `````markdown`` fence with
        zero nested triple backticks, the patched text preserves it.
-    3. Every ``ablate.ABLATION_HEADERS`` anchor present in *original_text*
+    3. Every ``ablate.ABLATION_HEADERS`` anchor and every
+       :data:`SECONDARY_ABLATION_ANCHORS` anchor present in *original_text*
        (except those in *allowed_removed_anchors*) remains present.
+    4. Re-running ``ablate.ablate_by_id`` on every preserved anchor still yields
+       a non-empty shorter prompt, drops the target header, preserves outer-fence
+       integrity, introduces no new triple-blank-line seams, and preserves
+       secondary cleanup invariants (no additional case-insensitive ``tiebreaker``
+       hits in ``default_determination`` / B2, and no additional
+       ``the diagnostic above`` references in ``pre_stripping_diagnostic``).
     """
-    from ablate import ABLATION_HEADERS
+    from ablate import ABLATION_HEADERS, ablate_by_id
 
     errors: list[str] = []
     if not isinstance(edits, list):
@@ -1027,6 +1103,63 @@ def validate_markdown_repair_edits(
             f"Patched Markdown dropped ablation anchor(s): {missing_anchors}"
         )
 
+    for sid, anchors in sorted(orig_info["present_secondary_anchors"].items()):
+        if sid in allowed:
+            continue
+        for anchor in anchors:
+            if anchor not in patched:
+                errors.append(
+                    f"Patched Markdown dropped secondary ablation anchor for {sid!r}: {anchor!r}"
+                )
+
+    missing_set = set(missing_anchors)
+    for sid in orig_info["present_ablation_anchors"]:
+        if sid in allowed or sid in missing_set:
+            continue
+        header = ABLATION_HEADERS[sid]
+        try:
+            orig_ablated = ablate_by_id(original_text, sid)
+            patched_ablated = ablate_by_id(patched, sid)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"Ablation invariant check failed for {sid!r}: {exc}")
+            continue
+
+        if not patched_ablated.strip() or len(patched_ablated) >= len(patched):
+            errors.append(
+                f"Ablation invariant failed for {sid!r}: ablated output was empty or not shorter than patched text."
+            )
+        if header not in orig_ablated and header in patched_ablated:
+            errors.append(
+                f"Ablation invariant failed for {sid!r}: primary header {header!r} survived ablation."
+            )
+        if orig_info["has_single_outer_fence"] and inspect_markdown_prompt(orig_ablated)["has_single_outer_fence"]:
+            if not inspect_markdown_prompt(patched_ablated)["has_single_outer_fence"]:
+                errors.append(
+                    f"Ablation invariant failed for {sid!r}: ablated output broke the single outer copy fence."
+                )
+        if "\n\n\n" not in orig_ablated and "\n\n\n" not in patched and "\n\n\n" in patched_ablated:
+            errors.append(
+                f"Ablation invariant failed for {sid!r}: ablation introduced a triple-blank-line seam."
+            )
+        if sid == "default_determination":
+            orig_tb = len(re.findall(r"tiebreaker", orig_ablated, flags=re.IGNORECASE))
+            patched_tb = len(re.findall(r"tiebreaker", patched_ablated, flags=re.IGNORECASE))
+            if patched_tb > orig_tb:
+                errors.append(
+                    f"Ablation invariant failed for 'default_determination' (B2): "
+                    f"{patched_tb} residual case-insensitive 'tiebreaker' hit(s) remain after ablation "
+                    f"(original had {orig_tb})."
+                )
+        elif sid == "pre_stripping_diagnostic":
+            orig_diag = len(re.findall(r"the diagnostic above", orig_ablated, flags=re.IGNORECASE))
+            patched_diag = len(re.findall(r"the diagnostic above", patched_ablated, flags=re.IGNORECASE))
+            if patched_diag > orig_diag:
+                errors.append(
+                    f"Ablation invariant failed for 'pre_stripping_diagnostic': "
+                    f"{patched_diag} residual 'the diagnostic above' reference(s) remain after ablation "
+                    f"(original had {orig_diag})."
+                )
+
     return len(errors) == 0, errors, patched
 
 
@@ -1067,6 +1200,9 @@ def _build_markdown_repair_prompt(
 ) -> str:
     """Build a targeted JSON-edit repair prompt for a Markdown prompt artifact."""
     anchors = ", ".join(checks.get("present_ablation_anchors") or []) or "(none)"
+    sec_map = checks.get("present_secondary_anchors") or {}
+    sec_list = [a for sid in sorted(sec_map) for a in sec_map[sid]]
+    secondary_anchors = ", ".join(repr(a) for a in sec_list) or "(none)"
     return (
         f"Original task and evidence:\n{proposal_prompt}\n\n"
         "Draft (markdown):\n<<<BEGIN MARKDOWN PROMPT>>>\n"
@@ -1076,9 +1212,13 @@ def _build_markdown_repair_prompt(
         "Patch ONLY the diagnosed traps and any flagged fatal flaw using minimal targeted edits. "
         "Mandatory Markdown invariants:\n"
         "1. Preserve the single outer ```markdown ... ``` copy fence with zero nested triple-backtick fences inside.\n"
-        f"2. Preserve all present ablation anchors verbatim: {anchors}.\n"
-        "3. Leave all unrelated text completely unchanged (no wholesale rewrites, reformatting, or whitespace churn).\n"
-        "4. Each 'find' value MUST be an exact, verbatim, unique substring of the original Markdown.\n"
+        f"2. Preserve all present primary ablation anchors verbatim: {anchors}.\n"
+        f"3. Preserve all present secondary ablation anchors verbatim: {secondary_anchors}; "
+        "all ablation invariants (including zero residual 'tiebreaker' hits after B2 default_determination "
+        "ablation and no dangling 'the diagnostic above' references after pre_stripping_diagnostic ablation) "
+        "are re-verified after applying your edits.\n"
+        "4. Leave all unrelated text completely unchanged (no wholesale rewrites, reformatting, or whitespace churn).\n"
+        "5. Each 'find' value MUST be an exact, verbatim, unique substring of the original Markdown.\n"
         "Do NOT wrap the response in Python code or rewrite the whole file. "
         "Return ONLY valid JSON matching:\n"
         '{"edits": [{"section": "<heading or line ref>", "find": "<exact unique substring>", '
@@ -1862,15 +2002,16 @@ def _save_seed_eval_cache(
     cache_lock: threading.Lock,
 ) -> None:
     with cache_lock:
-        snapshot = dict(item_cache)
-    payload = {
-        "run_fingerprint": run_fingerprint,
-        "entries": snapshot,
-    }
-    cache_path.write_text(
-        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+        payload = {
+            "run_fingerprint": run_fingerprint,
+            "entries": dict(item_cache),
+        }
+        tmp_path = cache_path.with_name(f"{cache_path.name}.tmp")
+        tmp_path.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(tmp_path, cache_path)
 
 
 def cmd_evolve(args: argparse.Namespace) -> int:
@@ -1951,6 +2092,7 @@ def cmd_evolve(args: argparse.Namespace) -> int:
         p
         for p in (
             fp_path,
+            cache_path,
             out_dir / "epistemic_state.json",
             out_dir / "specevolve_journal.jsonl",
             out_dir / "evolve_report.json",
@@ -2015,18 +2157,36 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     if args.resume and cache_path.exists():
         try:
             cache_doc = json.loads(cache_path.read_text(encoding="utf-8"))
-            if (
-                cache_doc.get("run_fingerprint") == run_fingerprint
-                and isinstance(cache_doc.get("entries"), dict)
-            ):
-                item_cache.update(cache_doc["entries"])
         except Exception as exc:  # noqa: BLE001
             raise ValueError(
                 f"Cannot safely load seed evaluation cache {cache_path}: {exc}"
             ) from exc
+        if not isinstance(cache_doc, dict) or not isinstance(cache_doc.get("entries"), dict):
+            raise ValueError(
+                f"Cannot safely load seed evaluation cache {cache_path}: expected object with 'entries' dict."
+            )
+        if cache_doc.get("run_fingerprint") != run_fingerprint:
+            raise ValueError(
+                f"Cannot safely load seed evaluation cache {cache_path}: "
+                f"fingerprint mismatch (saved={str(cache_doc.get('run_fingerprint'))[:12]}..., "
+                f"current={run_fingerprint[:12]}...)."
+            )
+        for ckey, rec in cache_doc["entries"].items():
+            if not isinstance(rec, dict) or "score" not in rec:
+                raise InvalidJudgeScoreError(
+                    f"Cached seed record {ckey!r} in {cache_path} missing required 'score' field."
+                )
+            valid_score = _validate_judge_score(rec["score"], item_id=str(ckey))
+            rec_copy = dict(rec)
+            rec_copy["score"] = valid_score
+            item_cache[str(ckey)] = rec_copy
 
     call_ledger = _CallLedger(max_total_calls)
     budget_error_holder: list[str] = []
+    invalid_score_error_holder: list[str] = []
+
+    def _persist_cache() -> None:
+        _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
 
     if not args.dry_run and call_ledger.max_total_calls is None:
         base_sha = _sha256_str(base_deck.render_prompt())
@@ -2058,13 +2218,21 @@ def cmd_evolve(args: argparse.Namespace) -> int:
                 call_ledger=call_ledger,
                 item_cache=item_cache,
                 cache_lock=cache_lock,
+                on_item_cached=_persist_cache,
             )
+        except InvalidJudgeScoreError as exc:
+            with cache_lock:
+                if not invalid_score_error_holder:
+                    invalid_score_error_holder.append(str(exc))
+            if item_cache:
+                _persist_cache()
+            raise
         except TotalCallBudgetExceeded as exc:
             with cache_lock:
                 if not budget_error_holder:
                     budget_error_holder.append(str(exc))
             if item_cache:
-                _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
+                _persist_cache()
             raise
 
     def full_eval_fn(deck: Any) -> dict[str, Any]:
@@ -2099,14 +2267,18 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     def _cached_seed_candidates() -> list[Any]:
         if cached_seed_records:
             return list(cached_seed_records)
+        if invalid_score_error_holder:
+            raise InvalidJudgeScoreError(invalid_score_error_holder[0])
         if budget_error_holder:
             raise TotalCallBudgetExceeded(budget_error_holder[0])
         records = orig_seed_candidates()
+        if invalid_score_error_holder and any(rec.score is None for rec in records):
+            raise InvalidJudgeScoreError(invalid_score_error_holder[0])
         if budget_error_holder and any(rec.score is None for rec in records):
             raise TotalCallBudgetExceeded(budget_error_holder[0])
         cached_seed_records.extend(records)
         if not args.dry_run and item_cache:
-            _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
+            _persist_cache()
         return list(records)
 
     adapter.seed_candidates = _cached_seed_candidates  # type: ignore[method-assign]
@@ -2291,8 +2463,11 @@ def cmd_evolve(args: argparse.Namespace) -> int:
     )
     summary = eng.run()
 
+    if invalid_score_error_holder:
+        raise InvalidJudgeScoreError(invalid_score_error_holder[0])
+
     if not args.dry_run and item_cache:
-        _save_seed_eval_cache(cache_path, run_fingerprint, item_cache, cache_lock)
+        _persist_cache()
 
     # Exercise evaluate_via_speceval + format_asi / format_batch_asi on best candidate
     best_entry = eng.best_entry()

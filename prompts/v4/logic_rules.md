@@ -138,7 +138,7 @@ These patterns appear frequently in empirical and natural-language reasoning. Di
 
 | Relation | Structure | Formal Status / Modeling Caution |
 |----------|-----------|----------------------------------|
-| **Bayesian Conditioning** | P(H\|E) = P(E\|H)P(H)/P(E) (where P(E) > 0) | **Exact identity** wherever the displayed conditional probabilities are defined; uncertainty lies in priors P(H), likelihoods, or model/independence assumptions, not the identity. Distinguish P(H\|E) from P(E\|H) and preserve base rates P(H) |
+| **Bayesian Conditioning** | P(H\|E) = P(E\|H)P(H)/P(E) (where P(E) > 0 and P(H) > 0) | **Exact identity** wherever the displayed conditional probabilities are defined; uncertainty lies in priors P(H), likelihoods, or model/independence assumptions, not the identity. Distinguish P(H\|E) from P(E\|H) and preserve base rates P(H) |
 | **Temporal Ordering** | Before(t₁, t₂) ∧ Before(t₂, t₃) ⊢ Before(t₁, t₃) | **Exact** (follows deductively) for an order stipulated to be transitive; whether an empirical timeline is transitive is a modeling premise, and temporal precedence ≠ causation |
 
 **Note**: The **ampliative / defeasible** patterns in the first table are not truth-preserving in the strict formal sense, though they are rationally compelling in appropriate contexts; assess them by strength, evidential support, and live defeaters relative to the claimed force. By contrast, Bayes' identity (when conditional probabilities are defined) and transitivity of a stipulated transitive order are exact formal relations — evaluate data and model assumptions separately from the rule.

@@ -8,6 +8,7 @@ import hashlib
 import io
 import itertools
 import json
+import math
 import os
 import pathlib
 import random
@@ -623,18 +624,41 @@ class TestPromptAndLogicRulesContracts(unittest.TestCase):
         self.assertIn("1 preserved link", self.v4_text)
         self.assertIn("scores **0** under Tiebreaker 1's repair rule", self.v4_text)
 
-        # Section 3: Example 3 E kept separate, factive reading, mixed causes, Iter 4 gloss, ledger
+        # Section 3: Example 3 E kept separate, factive reading, disjoint H/¬H, Iter 3/4, ledger
         self.assertNotIn("Carbon taxes are effective & justified", self.v4_text)
         self.assertNotIn("recoverable from Iteration 2", self.v4_text)
         self.assertNotIn("conceals 5 substantial", self.v4_text)
         self.assertNotIn("Rival walk rejects", self.v4_text)
+        self.assertNotIn("Supported by", self.v4_text)
+        self.assertNotIn("**Moderate (under R2 reconstruction)**", self.v4_text)
         self.assertIn(
-            "3. If climate change is human-caused and harmful, we should implement carbon taxes ((H & B) → T) [IMPLICIT - CR, derived under R2 from 4–6]",
+            'H = "Human activity materially contributes to the climate change under discussion"',
+            self.v4_text,
+        )
+        self.assertIn(
+            "3. If climate change has a material anthropogenic contribution and is harmful, we should implement carbon taxes ((H & B) → T) [IMPLICIT - CR, derived under R2 from 4–6]",
             self.v4_text,
         )
         self.assertIn("factive reading", self.v4_text)
         self.assertIn("report of cited evidence, not an independent check", self.v4_text)
-        self.assertIn("mixed causes", self.v4_text)
+        self.assertIn("**Evidence That Would Support Each Proposed Bridge**:", self.v4_text)
+        self.assertGreaterEqual(self.v4_text.count("Would be supported by"), 3)
+        self.assertIn(
+            "**Interface preserved for H and B as inputs and T as output, conditional on E being fixed by premise 4.**",
+            self.v4_text,
+        )
+        self.assertIn(
+            "**Strength of Argument**: Under R2, deductively valid relative to the proposed reconstruction. Soundness remains unestablished pending evidence for premises 1–4 and adequate defense of normative bridges 5–6. Under R1, unsupported as stated (`C ⊬ T`).",
+            self.v4_text,
+        )
+        self.assertIn('| "real" (causal attribution) |', self.v4_text)
+        self.assertIn("`¬H`: no material anthropogenic contribution", self.v4_text)
+        self.assertIn("mixed human-and-natural causation", self.v4_text)
+        self.assertIn("keep normative responsibility separate from causal attribution", self.v4_text)
+        self.assertRegex(
+            self.v4_text,
+            r'\| "real" \(causal attribution\) \|[^\n]*\| OPEN \|',
+        )
         self.assertIn("This R2 reconstruction supplies five substantial premises", self.v4_text)
         self.assertIn("normative principle", self.v4_text)
         self.assertIn("5% reduction", self.v4_text)
@@ -643,7 +667,7 @@ class TestPromptAndLogicRulesContracts(unittest.TestCase):
         self.assertIn("For deductive claims assess validity and soundness.", self.v4_text)
         self.assertIn("For non-deductive claims assess strength, evidential support and live defeaters relative to the claimed force.", self.v4_text)
         self.assertIn("Treat a material change in that assessment as a verdict change.", self.v4_text)
-        self.assertIn("P(E) > 0", self.v4_rules_text)
+        self.assertIn("P(E) > 0 and P(H) > 0", self.v4_rules_text)
         self.assertIn("**Exact identity**", self.v4_rules_text)
         self.assertIn("stipulated to be transitive", self.v4_rules_text)
         self.assertIn("ampliative / defeasible", self.v4_rules_text)
@@ -659,7 +683,8 @@ class TestPromptAndLogicRulesContracts(unittest.TestCase):
         self.assertIn("licenses its stated use only", presupp.lower())
 
         changelog = (REPO_ROOT / "docs" / "v4_changelog.md").read_text(encoding="utf-8")
-        self.assertGreaterEqual(changelog.lower().count("superseded"), 2)
+        self.assertGreaterEqual(changelog.lower().count("superseded"), 3)
+        self.assertIn("every walked reading", changelog.lower())
 
         for key in ("judge_system", "judge_user", "compare_system"):
             tpl = clear_reason_eval.RUBRIC_PRESETS["v4_b5"][key].lower()
@@ -700,9 +725,36 @@ class TestCorpusContracts(unittest.TestCase):
     def test_companion_operational_controls_corpus(self) -> None:
         controls_path = REPO_ROOT / "test_corpus_controls.json"
         self.assertTrue(controls_path.exists())
+        raw = json.loads(controls_path.read_text(encoding="utf-8"))
+        splits_by_id = {
+            t["id"]: t.get("split")
+            for rt in raw["reasoning_types"]
+            for t in rt["texts"]
+        }
+        self.assertEqual(
+            splits_by_id,
+            {
+                "op_ctrl_01": "regression_disclosed",
+                "op_switch_01": "regression_disclosed",
+                "op_fail_01": "regression_disclosed",
+                "wh_ctrl_01": "unseen_generalization",
+                "wh_switch_01": "unseen_generalization",
+                "wh_fail_01": "unseen_generalization",
+            },
+        )
         loaded = clear_reason_eval.load_corpus(str(controls_path))
         ids = [row["id"] for row in loaded]
-        self.assertEqual(ids, ["op_ctrl_01", "op_switch_01", "op_fail_01"])
+        self.assertEqual(
+            ids,
+            [
+                "op_ctrl_01",
+                "op_switch_01",
+                "op_fail_01",
+                "wh_ctrl_01",
+                "wh_switch_01",
+                "wh_fail_01",
+            ],
+        )
         for row in loaded:
             self.assertEqual(
                 epistemic_evolve_cr.infer_regime(row, str(controls_path)), "bullshit"
@@ -711,7 +763,20 @@ class TestCorpusContracts(unittest.TestCase):
         default_items = epistemic_evolve_cr.load_cr_corpora(
             None, limit_per_type=2, include_sibling_defaults=True
         )
-        self.assertNotIn("op_ctrl_01", {it["id"] for it in default_items})
+        default_ids = {it["id"] for it in default_items}
+        for cid in ids:
+            self.assertNotIn(cid, default_ids)
+        # Unseen generalization pair must remain undisclosed in prompt, rubric, deck, and docs
+        for rel in (
+            "prompts/v4_2026.md",
+            "scripts/clear_reason_eval.py",
+            "scripts/epistemic_evolve_cr.py",
+            "docs/v4_changelog.md",
+            "README.md",
+        ):
+            content = (REPO_ROOT / rel).read_text(encoding="utf-8").lower()
+            for leaked in ("48 hours without a scan", "warehouse", "permanently destroyed"):
+                self.assertNotIn(leaked, content, f"Unseen control text {leaked!r} leaked into {rel}")
 
 
 class TestEvalAndStratifyContracts(unittest.TestCase):
@@ -890,6 +955,162 @@ class TestEvalAndStratifyContracts(unittest.TestCase):
             self.assertEqual(len(scoped), 1)
             # Full v4_2026 won 2 of 3 against v4_no_scoped_walks -> +1 net impact
             self.assertEqual(scoped[0]["net_impact"], 1)
+
+    def test_run_aggregate_provenance_and_mixed_rubric_guard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = pathlib.Path(tmp) / "run_mixed"
+            g_dir = run_dir / "grades" / "20260301_000000_claude"
+            c_dir = run_dir / "comparisons" / "20260301_000000"
+            g_dir.mkdir(parents=True, exist_ok=True)
+            c_dir.mkdir(parents=True, exist_ok=True)
+
+            clear_reason_eval.write_json(
+                run_dir / "collect_meta.json",
+                {"phase": "collect", "dry_run": True, "model": "claude-sonnet-4-6"},
+            )
+            clear_reason_eval.write_json(
+                g_dir / "grade_meta.json",
+                {"phase": "grade", "rubric": "v4_b5", "dry_run": True},
+            )
+            clear_reason_eval.write_json(
+                c_dir / "compare_meta.json",
+                {"phase": "compare", "rubric": "bullshit", "dry_run": True},
+            )
+            clear_reason_eval.write_jsonl(
+                g_dir / "grades.jsonl",
+                [
+                    {
+                        "sample_id": "g1",
+                        "version_id": "v4_2026",
+                        "text_id": "ad_simple",
+                        "reasoning_type": "argumentative_deductive",
+                        "judge_score": 2,
+                    }
+                ],
+            )
+            clear_reason_eval.write_jsonl(
+                c_dir / "comparisons.jsonl",
+                [
+                    {
+                        "sample_id": "c1",
+                        "version_a": "v4_2026",
+                        "version_b": "v3_2026",
+                        "text_id": "ad_simple",
+                        "rubric": "bullshit",
+                        "score": 1,
+                    }
+                ],
+            )
+
+            # Default fails closed on v4_b5 vs bullshit BEFORE writing aggregate outputs
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "aggregate",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--run-dir",
+                    str(run_dir),
+                ],
+            ):
+                args = clear_reason_eval.parse_args()
+            with self.assertRaises(ValueError) as ctx:
+                clear_reason_eval.run_aggregate(args)
+            self.assertIn("rubric", str(ctx.exception).lower())
+            self.assertFalse((run_dir / "aggregate" / "aggregate_summary.json").exists())
+            self.assertFalse((run_dir / "run_manifest.json").exists())
+
+            # --allow-mixed-rubrics succeeds and discloses both rubrics and dry_run mode
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "aggregate",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--run-dir",
+                    str(run_dir),
+                    "--allow-mixed-rubrics",
+                ],
+            ):
+                args_allow = clear_reason_eval.parse_args()
+            err_buf = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err_buf):
+                rc = clear_reason_eval.run_aggregate(args_allow)
+            self.assertEqual(rc, 0)
+            self.assertIn("WARNING", err_buf.getvalue())
+            agg = json.loads(
+                (run_dir / "aggregate" / "aggregate_summary.json").read_text(encoding="utf-8")
+            )
+            manifest = json.loads((run_dir / "run_manifest.json").read_text(encoding="utf-8"))
+            for doc in (agg, manifest):
+                self.assertTrue(doc["rubric_mismatch"])
+                self.assertFalse(doc["mode_mismatch"])
+                self.assertEqual(doc["rubrics"], {"grades": "v4_b5", "comparisons": "bullshit"})
+                self.assertIs(doc["dry_run"], True)
+                self.assertTrue(doc["provenance"]["allow_mixed_rubrics"])
+
+            # dry_run mode mismatch (True vs False) always fails closed before writing
+            run_mode = pathlib.Path(tmp) / "run_mode_mismatch"
+            gm = run_mode / "grades" / "20260301_000000_claude"
+            cm = run_mode / "comparisons" / "20260301_000000"
+            gm.mkdir(parents=True, exist_ok=True)
+            cm.mkdir(parents=True, exist_ok=True)
+            clear_reason_eval.write_json(gm / "grade_meta.json", {"rubric": "socratic", "dry_run": True})
+            clear_reason_eval.write_json(cm / "compare_meta.json", {"rubric": "socratic", "dry_run": False})
+            clear_reason_eval.write_jsonl(
+                gm / "grades.jsonl",
+                [{"sample_id": "g1", "version_id": "v4_2026", "text_id": "t1", "reasoning_type": "r", "judge_score": 1}],
+            )
+            clear_reason_eval.write_jsonl(
+                cm / "comparisons.jsonl",
+                [{"sample_id": "c1", "version_a": "v4_2026", "version_b": "v3_2026", "text_id": "t1", "score": 0}],
+            )
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "clear_reason_eval.py",
+                    "aggregate",
+                    "--config",
+                    str(REPO_ROOT / "config.json"),
+                    "--run-dir",
+                    str(run_mode),
+                    "--allow-mixed-rubrics",
+                ],
+            ):
+                args_mode = clear_reason_eval.parse_args()
+            with self.assertRaises(ValueError) as mode_ctx:
+                clear_reason_eval.run_aggregate(args_mode)
+            self.assertIn("dry_run", str(mode_ctx.exception))
+            self.assertFalse((run_mode / "aggregate" / "aggregate_summary.json").exists())
+
+    def test_grade_one_rejects_boolean_score(self) -> None:
+        row = {
+            "sample_id": "s1",
+            "version_id": "v4_2026",
+            "text_id": "t1",
+            "text": "P. Therefore Q.",
+            "formalization": "1. P\n2. Q",
+        }
+        for bad in (True, False, 99, -1):
+            with mock.patch.object(
+                clear_reason_eval,
+                "run_claude",
+                return_value=json.dumps({"score": bad, "justification": "Bad score."}),
+            ):
+                graded = clear_reason_eval.grade_one(
+                    row,
+                    judge_model="claude-sonnet-4-6",
+                    timeout=10,
+                    dry_run=False,
+                    rubric="socratic",
+                )
+            self.assertIsNone(graded["judge_score"], f"Expected rejection of {bad!r}")
+            self.assertIn("0, 1, or 2", graded["error"])
 
     def test_run_compare_preserves_multirun_skips_errors_and_honors_fail_on_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1421,6 +1642,7 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
                 "named cue",
                 "first-level stakes",
                 "p(e)>0",
+                "p(h)>0",
             ):
                 self.assertIn(expected, low)
 
@@ -1465,6 +1687,10 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
             self.assertEqual(dr_data["repair_format"], "targeted_json_edits")
             self.assertTrue(dr_data["markdown_checks"]["has_single_outer_fence"])
             self.assertEqual(dr_data["markdown_checks"]["anchor_count"], 12)
+            self.assertIn(
+                "**Tiebreaker working**:",
+                dr_data["markdown_checks"]["present_secondary_anchors"]["default_determination"],
+            )
             critique = ee.parse_empirical_critique(json.dumps({"review": dr_data["review"]}))
             self.assertIsNotNone(critique)
             repair_prompt = dr_data["repair_prompt"]
@@ -1472,6 +1698,7 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
             self.assertIn('"edits"', repair_prompt)
             self.assertIn("outer ```markdown ... ``` copy fence", repair_prompt)
             self.assertIn("ablation anchors verbatim", repair_prompt)
+            self.assertIn("secondary ablation anchors verbatim", repair_prompt)
 
             # validate_markdown_repair_edits preserves unrelated text and catches fence/anchor breaks
             v4_text = v4_path.read_text(encoding="utf-8")
@@ -1498,6 +1725,23 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
             )
             self.assertFalse(ok_anchor)
             self.assertTrue(any("default_determination" in e for e in errs_anchor))
+
+            # Renaming secondary B2 anchor must fail both secondary-anchor and 5-hit B2 ablation checks
+            ok_sec, errs_sec, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": "**Tiebreaker working**:", "replace": "**Selection working**:"}],
+            )
+            self.assertFalse(ok_sec)
+            self.assertTrue(any("secondary ablation anchor" in e for e in errs_sec), errs_sec)
+            self.assertTrue(any("5 residual" in e and "tiebreaker" in e for e in errs_sec), errs_sec)
+
+            # Adding a new tiebreaker cue outside removed spans must also fail the B2 ablation check
+            ok_new_tb, errs_new_tb, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
+                v4_text,
+                [{"find": uniq_target, "replace": uniq_target + " (See Tiebreaker 1.)"}],
+            )
+            self.assertFalse(ok_new_tb)
+            self.assertTrue(any("tiebreaker" in e.lower() and "1 residual" in e for e in errs_new_tb), errs_new_tb)
 
             ok_dup, errs_dup, _ = epistemic_evolve_cr.validate_markdown_repair_edits(
                 v4_text,
@@ -1881,6 +2125,120 @@ class TestEpistemicEvolutionCRIntegration(unittest.TestCase):
                         )
             self.assertLessEqual(len(calls), 6)
             self.assertEqual(len(calls), 6)
+            # Incremental persistence keeps the 3 completed generation/grade pairs across interruption
+            partial_cache = json.loads((guarded_dir / "seed_eval_cache.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(partial_cache["entries"]), 3)
+            self.assertFalse((guarded_dir / "seed_eval_cache.json.tmp").exists())
+
+            # Resuming requires exactly 106 additional calls (53 remaining items * 2), not 112
+            calls.clear()
+            buf3 = io.StringIO()
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=fake_claude):
+                with contextlib.redirect_stdout(buf3), contextlib.redirect_stderr(io.StringIO()):
+                    rc3 = epistemic_evolve_cr.main(
+                        base_flags
+                        + [
+                            "evolve",
+                            "--out-dir",
+                            str(guarded_dir),
+                            "--backbone",
+                            "evolutionary",
+                            "--max-cycles",
+                            "0",
+                            "--max-llm-calls",
+                            "1",
+                            "--timeout",
+                            "17",
+                            "--limit",
+                            "2",
+                            "--resume",
+                        ]
+                    )
+            self.assertEqual(rc3, 0)
+            self.assertEqual(len(calls), 106)
+            full_cache = json.loads((guarded_dir / "seed_eval_cache.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(full_cache["entries"]), 56)
+
+    @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
+    def test_evolve_rejects_out_of_range_and_invalid_judge_scores(self) -> None:
+        ee = _import_ee()
+        deck = epistemic_evolve_cr.build_clear_reason_v4_deck(ee)
+        sample_item = [{"id": "t_bad", "text": "P. Therefore Q.", "regime": "naturalistic"}]
+
+        for bad_score in (99, 99.0, -1, 1.5, 3, True, False, "1", float("nan"), float("inf")):
+            def _stub(user_message: str, *, system_prompt=None, model="", timeout=300, _s=bad_score):
+                if user_message.startswith("Formalize the following text:"):
+                    return "P -> Q"
+                if isinstance(_s, float) and (math.isnan(_s) or math.isinf(_s)):
+                    return '{"justification": "bad", "score": ' + ("NaN" if math.isnan(_s) else "Infinity") + "}"
+                return json.dumps({"justification": "bad", "score": _s})
+
+            cache: dict[str, dict[str, object]] = {}
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=_stub):
+                with self.assertRaises(epistemic_evolve_cr.InvalidJudgeScoreError):
+                    epistemic_evolve_cr.evaluate_deck_live(deck, sample_item, item_cache=cache)
+            self.assertEqual(cache, {}, f"Invalid score {bad_score!r} must not be cached")
+
+        # End-to-end cmd_evolve must fail closed when a judge returns 99 (never best_dev=99.0)
+        base_flags = ["--ee-src", EE_SRC_ARG] if EE_SRC_ARG else []
+
+        def fake_claude_99(user_message: str, *, system_prompt=None, model="", timeout=300):
+            if user_message.startswith("Formalize the following text:"):
+                return "P -> Q"
+            return json.dumps({"justification": "Inflated stub.", "score": 99})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_dir = pathlib.Path(tmp) / "evo_bad_score"
+            with mock.patch.object(epistemic_evolve_cr, "run_claude_fresh", side_effect=fake_claude_99):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(epistemic_evolve_cr.InvalidJudgeScoreError):
+                        epistemic_evolve_cr.main(
+                            base_flags
+                            + [
+                                "evolve",
+                                "--out-dir",
+                                str(bad_dir),
+                                "--backbone",
+                                "evolutionary",
+                                "--max-cycles",
+                                "0",
+                                "--max-llm-calls",
+                                "1",
+                                "--limit",
+                                "1",
+                            ]
+                        )
+            self.assertFalse((bad_dir / "evolve_report.json").exists())
+
+            # Tampered cached score on --resume also fails closed
+            fp_doc = json.loads((bad_dir / "run_fingerprint.json").read_text(encoding="utf-8"))
+            (bad_dir / "seed_eval_cache.json").write_text(
+                json.dumps(
+                    {
+                        "run_fingerprint": fp_doc["run_fingerprint"],
+                        "entries": {"fake_key": {"regime": "naturalistic", "score": 99.0, "justification": "tampered"}},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaises(epistemic_evolve_cr.InvalidJudgeScoreError):
+                epistemic_evolve_cr.main(
+                    base_flags
+                    + [
+                        "evolve",
+                        "--out-dir",
+                        str(bad_dir),
+                        "--backbone",
+                        "evolutionary",
+                        "--max-cycles",
+                        "0",
+                        "--max-llm-calls",
+                        "1",
+                        "--limit",
+                        "1",
+                        "--resume",
+                    ]
+                )
 
 
 class TestViewerAndFiniteChecks(unittest.TestCase):
@@ -2139,6 +2497,39 @@ class TestViewerAndFiniteChecks(unittest.TestCase):
                 if omit_idx == 5:
                     self.assertIn((True, True, True, True, True, False), witnesses)
 
+        # Iteration 4 compressed reconstruction: full 3-premise entailment, independence, and normalized formulas
+        ordered4 = [f_iter4[i] for i in range(1, 4)]
+        iter4_countermodels = [
+            row
+            for row in all_rows
+            if all(self._eval_prop_formula(fm, dict(zip(vars6, row))) for fm in ordered4)
+            and not row[5]
+        ]
+        self.assertEqual(
+            iter4_countermodels,
+            [],
+            f"Iteration 4 failed entailment with countermodels: {iter4_countermodels}",
+        )
+        for omit_idx in range(3):
+            witnesses4 = []
+            for row in all_rows:
+                env = dict(zip(vars6, row))
+                vals = [self._eval_prop_formula(fm, env) for fm in ordered4]
+                if all(v for j, v in enumerate(vals) if j != omit_idx) and not vals[omit_idx] and not row[5]:
+                    witnesses4.append(row)
+            self.assertGreater(
+                len(witnesses4),
+                0,
+                f"Iteration 4: expected independence witness when withholding premise {omit_idx + 1}",
+            )
+        self.assertEqual(
+            f_iter4,
+            {
+                1: "C & H",
+                2: "H → B",
+                3: "(H & B) → T",
+            },
+        )
         # Iteration 4 formula 3 equals (H & B) → T on all assignments and does not entail E & J
         self.assertEqual(
             [self._eval_prop_formula(f_iter4[3], dict(zip(vars6, r))) for r in all_rows],
@@ -2170,6 +2561,19 @@ class TestViewerAndFiniteChecks(unittest.TestCase):
         self.assertFalse(bad_env["T"])
         with self.assertRaises(AssertionError):
             self._verify_example3_entailment_and_independence(mutated_iter2)
+
+        # Failing regression fixture: reversing Iteration 4's H → B to B → H fails entailment (C=H=True, B=T=False)
+        iter4_orig_line = "2. Climate change with a material anthropogenic contribution has harmful effects (H → B)"
+        iter4_mut_line = "2. Climate change with a material anthropogenic contribution has harmful effects (B → H)"
+        mutated_iter4 = v4_text.replace(iter4_orig_line, iter4_mut_line, 1)
+        self.assertNotEqual(mutated_iter4, v4_text)
+        _, _, f4_mut = self._extract_example3_formulas(mutated_iter4)
+        iter4_bad_env = dict(zip(vars6, (True, True, False, False, False, False)))
+        self.assertTrue(all(self._eval_prop_formula(f4_mut[i], iter4_bad_env) for i in range(1, 4)))
+        self.assertFalse(iter4_bad_env["T"])
+        with self.assertRaises(AssertionError) as mut4_ctx:
+            self._verify_example3_entailment_and_independence(mutated_iter4)
+        self.assertIn("Iteration 4 failed entailment", str(mut4_ctx.exception))
 
     @unittest.skipIf(not HAS_EE, "epistemicevolution not installed and /tmp/epistemicevolution/src absent")
     def test_specevolve_boolean_projection_example3_chunk2(self) -> None:

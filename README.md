@@ -31,7 +31,7 @@ engaging with it at face value.
 
 Runtime note:
 - The suite executes directly from `test_corpus.json`, `test_corpus_logic_book.json`, and `test_corpus_bullshit.json`.
-- A small companion corpus, `test_corpus_controls.json` (3 matched items: a coherent operational-definition control, an unlicensed sense-switch, and a genuine failure), is available via `--corpus-extra test_corpus_controls.json --rubric bullshit` without modifying frozen `test_corpus_bullshit.json`.
+- A small companion corpus, `test_corpus_controls.json` (6 matched items: a 3-item `regression_disclosed` split and a 3-item `unseen_generalization` split, each with a coherent operational-definition control, an unlicensed sense-switch, and a genuine failure), is available via `--corpus-extra test_corpus_controls.json --rubric bullshit` without modifying frozen `test_corpus_bullshit.json`.
 - Intermediate extraction artifacts (`logic_book_exercises/`, OCR/PDF refs, conversion helpers) are not required for running the benchmark.
 
 ## Prompt Versions
@@ -191,7 +191,7 @@ Convenience wrapper:
 - `bullshit` — nonsense/concept-stitching discrimination criterion: exposes genuine defects, credits accepting coherent controls (such as operationally defined terms used within scope) without invented defects, and isolates unlicensed sense switches
 - `logic_book` — textbook formalization fidelity criterion
 
-Resuming (`--resume` on `collect`, `grade`, and `compare`) checks an immutable SHA-256 `run_fingerprint` (covering mode, ordered inputs, assembled prompts/rules, model, judge, rubric templates, `--pass-indicators`, and evaluation settings) before writing metadata or making calls, failing closed on mismatch.
+Resuming (`--resume` on `collect`, `grade`, and `compare`) checks an immutable SHA-256 `run_fingerprint` (covering mode, ordered inputs, assembled prompts/rules, model, judge, rubric templates, `--pass-indicators`, and evaluation settings) before writing metadata or making calls, failing closed on mismatch. `aggregate` records `rubrics`, `dry_run`, and phase-level `provenance` in `aggregate_summary.json` and `run_manifest.json`, failing closed before writing outputs on `dry_run` mode mismatches or mismatched rubrics (pass `--allow-mixed-rubrics` to override a rubric mismatch with explicit disclosure).
 
 ```bash
 python3 scripts/clear_reason_eval.py grade \
@@ -207,10 +207,10 @@ python3 scripts/clear_reason_eval.py compare \
 Modular `SkillDeck` & `SpecEval` optimization harness (`EpistemicEvolution` v0.15.0) with five CLI subcommands:
 
 - `export-deck` — export Clear Reason v4's validated 14-card behavioral `SkillDeck` JSON
-- `critic` — run fresh-context `EmpiricalCritique` (+ optional repair) over a deck (`skill_deck`), Markdown prompt (`markdown`, auto-detected with targeted JSON-edit repair format and outer-fence/ablation-anchor/unchanged-text checks), or `code`
+- `critic` — run fresh-context `EmpiricalCritique` (+ optional repair) over a deck (`skill_deck`), Markdown prompt (`markdown`, auto-detected with targeted JSON-edit repair format and checks for outer fence, primary/secondary ablation anchors, unchanged unrelated text, and post-patch ablation invariants), or `code`
 - `shards` — fit an `AdaptiveShardSplitter` over corpus items or `grades.jsonl` outcomes
 - `ablate` — run `ablate_skill_deck` (and optional `prune_skill_deck`) over the behavioral deck (`--rubric`, `--timeout`, `--max-total-calls`)
-- `evolve` — run `SkillEvolutionAdapter` + `SpecEval` + `EpistemicEvolution` (`--dry-run`, `--rubric`, `--timeout`, `--max-total-calls`, `--resume` with fail-closed `run_fingerprint.json`, single-pass cached seed evaluation, and separate optimizer vs. evaluation provider call accounting)
+- `evolve` — run `SkillEvolutionAdapter` + `SpecEval` + `EpistemicEvolution` (`--dry-run`, `--rubric`, `--timeout`, `--max-total-calls`, `--resume` with fail-closed `run_fingerprint.json`, strict `{0, 1, 2}` judge-score validation, incrementally and atomically persisted single-pass seed evaluation cache, and separate optimizer vs. evaluation provider call accounting)
 
 Note: live `evolve`/`ablate` scores reflect the rendered `SkillDeck` plus logic rules (`evaluated_artifact: "skill_deck_plus_rules"`), not the full assembled `prompts/v4_2026.md` prompt. Confirm any deck improvement with a separate held-out evaluation on the assembled v4 prompt using `scripts/clear_reason_eval.py` and the matching rubric.
 
