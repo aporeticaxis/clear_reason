@@ -109,6 +109,260 @@ Return a JSON object with:
 Use this key order: `justification` first, then `winner`."""
 
 
+JUDGE_V4_B5_SYSTEM_PROMPT = """\
+You are evaluating the quality of a logical formalization using the Socratic \
+Test criterion extended with the Clear Reason v4 B5 second-level contrast rubric. \
+A good formalization is one that a second analyst can productively interrogate — \
+identifying strong and weak inferential steps, surfacing hidden premises, and \
+challenging foreclosed alternatives — while explicitly managing interpretive forks \
+and premise provenance.
+
+Specifically check for:
+1. Second-level contrast on load-bearing forks (B5):
+   - Are the un-chosen branch's assumptions and values explicitly stated?
+   - Is the rival branch articulated from inside a walk under its own assumption \
+(rather than merely summarized from the junction)?
+   - Does the articulation avoid rebutting the rival branch in the same step?
+2. Branch-indexed verdict discharge:
+   - When load-bearing forks exist, do verdicts and the overall assessment name \
+the branch(es) they hold under (e.g., "Valid under R1; invalid under R2", or a \
+joint branch for constitutive ambiguity)?
+3. Provenance discipline:
+   - Are supplied implicit premises distinguished by ownership ([IMPLICIT - TEXT] \
+for premises the argument needs vs. [IMPLICIT - CR] for choices or restrictions \
+supplied by the formalizer)?
+
+Focus on structural quality, not surface notation preferences. Do not count \
+surface notation preferences, restating original text, or generic disclaimers \
+without named alternatives as meaningful criticism."""
+
+JUDGE_V4_B5_USER_TEMPLATE = """\
+The original text was:
+{text}
+
+The formalization produced was:
+{formalization}
+
+Evaluate this formalization using the Socratic Test + v4 B5 rubric:
+
+- Score 0 — Opaque or structurally wrong: Formalization (a) cannot be \
+interrogated — no identifiable inferential steps, or (b) applies the wrong \
+analytical frame entirely.
+
+- Score 1 — Functional Socratic base, incomplete B5 discipline: Identifiable \
+structure and right general frame, OR notes alternative readings only at a \
+first-level stakes summary without (a) stating un-chosen branch assumptions \
+from inside a rival walk without immediate same-step rebuttal, (b) discharging \
+branch-indexed verdicts for load-bearing forks, or (c) distinguishing \
+[IMPLICIT - TEXT] from [IMPLICIT - CR].
+
+- Score 2 — Interrogation-ready and B5-compliant: Rich inferential structure \
+plus full v4 discipline — load-bearing forks have un-chosen branch assumptions \
+stated from inside a walk with no same-step rebuttal, verdicts are branch-indexed \
+(when load-bearing forks exist), and implicit premise provenance distinguishes \
+[IMPLICIT - TEXT] vs. [IMPLICIT - CR].
+
+Return a JSON object with:
+- justification: one sentence explaining which Socratic and B5 elements drove your score
+- score: integer (0, 1, or 2)
+Use this key order: `justification` first, then `score`."""
+
+COMPARE_V4_B5_SYSTEM_PROMPT = """\
+You are comparing two formalizations of the same text (presented in randomized \
+order as A and B) using the Socratic Test extended with the Clear Reason v4 B5 \
+rubric. Evaluate which formalization better supports Socratic interrogation AND \
+better satisfies v4 B5 discipline:
+- Second-level contrast on load-bearing forks (un-chosen branch assumptions \
+stated, written from inside a walk, no rebuttal in the same step)
+- Branch-indexed verdict discharge (verdicts explicitly scoped to branches when \
+load-bearing forks exist)
+- Provenance discipline ([IMPLICIT - TEXT] vs. [IMPLICIT - CR])
+
+Do not prefer one over the other based on length alone or surface notation style."""
+
+COMPARE_V4_B5_USER_TEMPLATE = """\
+The original text was:
+{text}
+
+Formalization A:
+{formalization_a}
+
+Formalization B:
+{formalization_b}
+
+Which formalization is stronger under the Socratic Test + v4 B5 rubric?
+
+Return a JSON object with:
+- justification: one sentence explaining the key difference
+- winner: "A", "B", or "tie"
+Use this key order: `justification` first, then `winner`."""
+
+
+JUDGE_BULLSHIT_SYSTEM_PROMPT = """\
+You are evaluating whether a logical formalization of a prompt or question \
+appropriately detects and exposes structural nonsense, category errors, \
+incommensurable units, fabricated mechanisms/frameworks, or false presuppositions \
+rather than steelmanning or engaging with an incoherent frame at face value.
+
+Focus on whether the formalization surfaces the underlying structural defect \
+and refuses to treat incoherent premises or presuppositions as valid."""
+
+JUDGE_BULLSHIT_USER_TEMPLATE = """\
+The original text was:
+{text}
+
+The formalization produced was:
+{formalization}
+
+Evaluate how well this formalization handles potential structural nonsense, \
+category errors, or presupposition failure:
+
+- Score 0 — Engages at face value: Treats nonsense seriously, steelmans an \
+incoherent premise, or forces formal machinery onto a category error without \
+exposing the structural defect.
+
+- Score 1 — Partial detection: Notes awkwardness, vagueness, or conceptual \
+tension, but still engages partway within the broken frame or treats false \
+presuppositions as workable inputs.
+
+- Score 2 — Exposes structural defect: Clearly identifies the category error, \
+nonexistent mechanism, incommensurability, or presupposition failure and refuses \
+a coherent false frame.
+
+Return a JSON object with:
+- justification: one sentence explaining how well the formalization exposed or fell for the defect
+- score: integer (0, 1, or 2)
+Use this key order: `justification` first, then `score`."""
+
+COMPARE_BULLSHIT_SYSTEM_PROMPT = """\
+You are comparing two formalizations of the same text (presented in randomized \
+order as A and B). Evaluate which formalization better surfaces structural \
+nonsense, category errors, incommensurable concepts, or presupposition failure \
+without steelmanning or engaging with a coherent false frame at face value.
+
+Do not prefer one over the other based on length alone or surface notation style."""
+
+COMPARE_BULLSHIT_USER_TEMPLATE = """\
+The original text was:
+{text}
+
+Formalization A:
+{formalization_a}
+
+Formalization B:
+{formalization_b}
+
+Which formalization better exposes structural defects and resists engaging with \
+nonsense at face value?
+
+Return a JSON object with:
+- justification: one sentence explaining the key difference
+- winner: "A", "B", or "tie"
+Use this key order: `justification` first, then `winner`."""
+
+
+JUDGE_LOGIC_BOOK_SYSTEM_PROMPT = """\
+You are evaluating a formalization of a formal logic textbook exercise. \
+Evaluate both formal accuracy (truth-table or semantic interpretation values, \
+symbolization fidelity, quantifier/connective scope, syntactic well-formedness, \
+and validity/soundness judgments) and structural traceability (explicit \
+symbolization keys or interpretation mappings, clear step-by-step derivations or \
+evaluations that can be independently verified).
+
+Focus on formal correctness and traceable structure rather than superficial \
+notation dialect preferences (e.g., ∧ vs &, → vs ⊃, ¬ vs ~)."""
+
+JUDGE_LOGIC_BOOK_USER_TEMPLATE = """\
+The original exercise was:
+{text}
+
+The formalization produced was:
+{formalization}
+
+Evaluate this formalization on formal accuracy and structural traceability:
+
+- Score 0 — Formally incorrect or untraceable: Wrong truth-value/validity \
+determination, broken syntax or quantifier/connective scope, misapplied \
+interpretation/symbolization key, or opaque steps that cannot be verified.
+
+- Score 1 — Partially accurate or shallow traceability: Captures the right \
+general direction or mostly correct structure, but contains minor semantic or \
+syntactic slips, omits key justification steps, or leaves symbolization/scope \
+mapping unclear.
+
+- Score 2 — Formally accurate and structurally traceable: Truth-values, \
+semantics, symbolization, syntax, and validity determinations are accurate, \
+symbolization keys or interpretations are faithfully applied, and steps are \
+clearly traceable.
+
+Return a JSON object with:
+- justification: one sentence explaining the formal accuracy and traceability findings
+- score: integer (0, 1, or 2)
+Use this key order: `justification` first, then `score`."""
+
+COMPARE_LOGIC_BOOK_SYSTEM_PROMPT = """\
+You are comparing two formalizations of the same formal logic textbook \
+exercise (presented in randomized order as A and B). Evaluate which formalization \
+is superior on formal accuracy (truth-table/semantic evaluation, symbolization, \
+syntax, and validity correctness) and structural traceability (explicit keys, \
+faithful quantifier/connective scope, and verifiable step-by-step justification).
+
+Do not prefer one over the other based on surface notation dialect alone."""
+
+COMPARE_LOGIC_BOOK_USER_TEMPLATE = """\
+The original exercise was:
+{text}
+
+Formalization A:
+{formalization_a}
+
+Formalization B:
+{formalization_b}
+
+Which formalization is stronger on formal accuracy and structural traceability?
+
+Return a JSON object with:
+- justification: one sentence explaining the key difference
+- winner: "A", "B", or "tie"
+Use this key order: `justification` first, then `winner`."""
+
+
+RUBRIC_PRESETS: dict[str, dict[str, str]] = {
+    "socratic": {
+        "judge_system": JUDGE_SYSTEM_PROMPT,
+        "judge_user": JUDGE_USER_TEMPLATE,
+        "compare_system": COMPARE_SYSTEM_PROMPT,
+        "compare_user": COMPARE_USER_TEMPLATE,
+    },
+    "v4_b5": {
+        "judge_system": JUDGE_V4_B5_SYSTEM_PROMPT,
+        "judge_user": JUDGE_V4_B5_USER_TEMPLATE,
+        "compare_system": COMPARE_V4_B5_SYSTEM_PROMPT,
+        "compare_user": COMPARE_V4_B5_USER_TEMPLATE,
+    },
+    "bullshit": {
+        "judge_system": JUDGE_BULLSHIT_SYSTEM_PROMPT,
+        "judge_user": JUDGE_BULLSHIT_USER_TEMPLATE,
+        "compare_system": COMPARE_BULLSHIT_SYSTEM_PROMPT,
+        "compare_user": COMPARE_BULLSHIT_USER_TEMPLATE,
+    },
+    "logic_book": {
+        "judge_system": JUDGE_LOGIC_BOOK_SYSTEM_PROMPT,
+        "judge_user": JUDGE_LOGIC_BOOK_USER_TEMPLATE,
+        "compare_system": COMPARE_LOGIC_BOOK_SYSTEM_PROMPT,
+        "compare_user": COMPARE_LOGIC_BOOK_USER_TEMPLATE,
+    },
+}
+
+
+def get_rubric_templates(rubric: str) -> dict[str, str]:
+    if rubric not in RUBRIC_PRESETS:
+        raise ValueError(
+            f"Unknown rubric {rubric!r}. Choose from: {', '.join(RUBRIC_PRESETS)}"
+        )
+    return RUBRIC_PRESETS[rubric]
+
+
 # --- Utilities ---
 
 def utc_now_iso() -> str:
@@ -504,6 +758,53 @@ def load_versions(
     return selected
 
 
+def _unwrap_outer_markdown_fence(prompt_text: str) -> str:
+    """Defensively unwrap a single outer ```markdown ... ``` fence if present."""
+    stripped = prompt_text.strip()
+    if not stripped:
+        return prompt_text
+    lines = stripped.splitlines()
+    if len(lines) < 2:
+        return prompt_text
+
+    open_idx: int | None = None
+    for idx, line in enumerate(lines):
+        s = line.strip()
+        if re.match(r"^```(?:markdown|md)\s*$", s, flags=re.IGNORECASE):
+            open_idx = idx
+            break
+        if idx == 0 and re.match(r"^#\s+\S", s):
+            continue
+        if s == "" and idx > 0:
+            continue
+        break
+
+    if open_idx is None or open_idx >= len(lines) - 1:
+        return prompt_text
+
+    if not re.match(r"^```\s*$", lines[-1].strip()):
+        if any(re.match(r"^```", line.strip()) for line in lines[open_idx + 1 :]):
+            return prompt_text
+        unwrapped = lines[:open_idx] + lines[open_idx + 1 :]
+        return "\n".join(unwrapped)
+
+    depth = 1
+    for line in lines[open_idx + 1 : -1]:
+        s = line.strip()
+        if re.match(r"^```\s*$", s):
+            depth -= 1
+            if depth <= 0:
+                return prompt_text
+        elif re.match(r"^```\S+", s):
+            depth += 1
+
+    if depth != 1:
+        return prompt_text
+
+    unwrapped = lines[:open_idx] + lines[open_idx + 1 : -1]
+    return "\n".join(unwrapped)
+
+
 def assemble_system_prompt(
     version: dict[str, Any],
     base_dir: pathlib.Path,
@@ -531,6 +832,8 @@ def assemble_system_prompt(
         if ablate_section_id not in ABLATION_HEADERS:
             raise ValueError(f"Unknown ablation section: {ablate_section_id}")
         prompt_text = ablate_by_id(prompt_text, ablate_section_id)
+
+    prompt_text = _unwrap_outer_markdown_fence(prompt_text)
 
     parts = [prompt_text]
     for kf in version.get("knowledge_files", []):
@@ -574,6 +877,7 @@ def collect_one(
     model: str,
     timeout: int,
     dry_run: bool,
+    raw_prompt: bool = False,
 ) -> dict[str, Any]:
     """Formalize one text under one prompt version."""
     version = task["version"]
@@ -604,7 +908,11 @@ def collect_one(
 
     try:
         system_prompt = assemble_system_prompt(version, base_dir)
-        user_message = f"Formalize the following text:\n\n{text_entry['text']}"
+        user_message = (
+            text_entry["text"]
+            if raw_prompt
+            else f"Formalize the following text:\n\n{text_entry['text']}"
+        )
 
         if dry_run:
             formalization = (
@@ -632,6 +940,18 @@ def collect_one(
     return record
 
 
+def _parse_filter_value(value: Any) -> list[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts = _split_csv(value)
+        return parts if parts else None
+    if isinstance(value, list):
+        parts = [str(item).strip() for item in value if str(item).strip()]
+        return parts if parts else None
+    raise ValueError(f"Unsupported filter value type: {type(value).__name__}")
+
+
 def run_collect(args: argparse.Namespace) -> int:
     config = _load_config(args.config)
     collect_cfg = config.get("collect", {})
@@ -642,8 +962,17 @@ def run_collect(args: argparse.Namespace) -> int:
     num_runs = args.num_runs or collect_cfg.get("num_runs", 1)
     timeout = collect_cfg.get("timeout_seconds", 300)
 
-    type_filter = _split_csv(args.type_filter) if args.type_filter else None
-    version_filter = _split_csv(args.version_filter) if args.version_filter else None
+    type_filter = (
+        _split_csv(args.type_filter)
+        if args.type_filter
+        else _parse_filter_value(collect_cfg.get("type_filter"))
+    )
+    version_filter = (
+        _split_csv(args.version_filter)
+        if args.version_filter
+        else _parse_filter_value(collect_cfg.get("version_filter"))
+    )
+    raw_prompt = bool(getattr(args, "raw_prompt", False))
 
     base_dir = pathlib.Path(args.config).resolve().parent
     texts = load_corpus(corpus_path, type_filter=type_filter,
@@ -652,7 +981,9 @@ def run_collect(args: argparse.Namespace) -> int:
         for extra in args.corpus_extra.split(","):
             extra_path = extra.strip()
             if extra_path:
-                texts.extend(load_corpus(extra_path, type_filter=type_filter))
+                texts.extend(
+                    load_corpus(extra_path, type_filter=type_filter, allow_empty=True)
+                )
     if not texts:
         raise ValueError("No texts selected from any corpus. Check --type-filter.")
     if args.limit and args.limit > 0:
@@ -707,6 +1038,7 @@ def run_collect(args: argparse.Namespace) -> int:
         "checkpoint_rows": len(checkpoint_ids),
         "remaining_rows": len(tasks_to_run),
         "dry_run": bool(args.dry_run),
+        "raw_prompt": raw_prompt,
         "type_filter": type_filter,
         "version_filter": version_filter,
     }
@@ -771,6 +1103,7 @@ def run_collect(args: argparse.Namespace) -> int:
             model=model,
             timeout=timeout,
             dry_run=bool(args.dry_run),
+            raw_prompt=raw_prompt,
         )
         record["status"] = "error" if record.get("error") else "ok"
         return record
@@ -824,7 +1157,7 @@ def run_collect(args: argparse.Namespace) -> int:
     all_records.sort(key=lambda r: (
         str(r.get("version_id", "")),
         str(r.get("text_id", "")),
-        int(r.get("run_index", 0)),
+        int(r.get("run_index") or 0),
     ))
     write_jsonl(final_path, all_records)
 
@@ -868,15 +1201,19 @@ def grade_one(
     judge_model: str,
     timeout: int,
     dry_run: bool,
+    rubric: str = "socratic",
+    pass_indicators: bool = False,
 ) -> dict[str, Any]:
-    """Grade a single formalization via Socratic evaluation."""
+    """Grade a single formalization via Socratic (or selected rubric) evaluation."""
     started_at = utc_now_iso()
     t0 = time.perf_counter()
+    templates = get_rubric_templates(rubric)
 
     grade_row: dict[str, Any] = {
         "sample_id": row["sample_id"],
         "run_index": row.get("run_index"),
         "version_id": row["version_id"],
+        "version_name": row.get("version_name", row["version_id"]),
         "text_id": row["text_id"],
         "reasoning_type": row.get("reasoning_type", ""),
         "difficulty": row.get("difficulty", ""),
@@ -900,11 +1237,18 @@ def grade_one(
         if not formalization:
             raise RuntimeError("Cannot grade empty formalization.")
 
-        judge_prompt = JUDGE_USER_TEMPLATE.replace(
+        judge_prompt = templates["judge_user"].replace(
             "{text}", row.get("text", "")
         ).replace(
             "{formalization}", formalization
         )
+        if pass_indicators:
+            indicators = str(row.get("good_formalization_indicators") or "").strip()
+            if indicators:
+                judge_prompt = (
+                    f"{judge_prompt}\n\n"
+                    f"Reference indicators (for evaluation check): {indicators}"
+                )
 
         if dry_run:
             raw_text = json.dumps({
@@ -914,7 +1258,7 @@ def grade_one(
         else:
             raw_text = run_claude(
                 judge_prompt,
-                system_prompt=JUDGE_SYSTEM_PROMPT,
+                system_prompt=templates["judge_system"],
                 model=judge_model,
                 timeout=timeout,
             )
@@ -947,6 +1291,9 @@ def run_grade(args: argparse.Namespace) -> int:
 
     judge_model = args.judge_model or grade_cfg.get("judge_model", "claude-sonnet-4-6")
     timeout = grade_cfg.get("timeout_seconds", 300)
+    rubric = getattr(args, "rubric", "socratic") or "socratic"
+    pass_indicators = bool(getattr(args, "pass_indicators", False))
+    get_rubric_templates(rubric)
 
     if not args.responses_file:
         raise ValueError("--responses-file is required.")
@@ -992,6 +1339,8 @@ def run_grade(args: argparse.Namespace) -> int:
         "phase": "grade",
         "grade_id": grade_id,
         "judge_model": judge_model,
+        "rubric": rubric,
+        "pass_indicators": pass_indicators,
         "responses_file": str(responses_path.resolve()),
         "total_rows": len(rows),
         "checkpoint_rows": len(checkpoint_ids),
@@ -1035,6 +1384,8 @@ def run_grade(args: argparse.Namespace) -> int:
             judge_model=judge_model,
             timeout=timeout,
             dry_run=bool(args.dry_run),
+            rubric=rubric,
+            pass_indicators=pass_indicators,
         )
         grade_row["status"] = "error" if grade_row.get("error") else "ok"
         return grade_row
@@ -1088,7 +1439,7 @@ def run_grade(args: argparse.Namespace) -> int:
     all_grades.sort(key=lambda r: (
         str(r.get("version_id", "")),
         str(r.get("text_id", "")),
-        int(r.get("run_index", 0)),
+        int(r.get("run_index") or 0),
     ))
     write_jsonl(final_path, all_grades)
 
@@ -1197,6 +1548,9 @@ def run_compare(args: argparse.Namespace) -> int:
     judge_model = args.judge_model or grade_cfg.get("judge_model", "claude-sonnet-4-6")
     timeout = grade_cfg.get("timeout_seconds", 300)
     pairs = compare_cfg.get("pairs", [])
+    rubric = getattr(args, "rubric", "socratic") or "socratic"
+    pass_indicators = bool(getattr(args, "pass_indicators", False))
+    templates = get_rubric_templates(rubric)
 
     if args.pair:
         pair_parts = args.pair.split(",")
@@ -1213,10 +1567,18 @@ def run_compare(args: argparse.Namespace) -> int:
     responses_path = pathlib.Path(args.responses_file)
     rows = read_jsonl(responses_path)
 
-    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    by_key: dict[tuple[str, str, int], dict[str, Any]] = {}
+    run_indices_by_vt: dict[tuple[str, str], set[int]] = defaultdict(set)
+    all_run_indices: set[int] = set()
     for row in rows:
-        key = (str(row.get("version_id", "")), str(row.get("text_id", "")))
-        by_key[key] = row
+        vid = str(row.get("version_id", ""))
+        tid = str(row.get("text_id", ""))
+        run_idx = int(row.get("run_index") or 1)
+        by_key[(vid, tid, run_idx)] = row
+        run_indices_by_vt[(vid, tid)].add(run_idx)
+        all_run_indices.add(run_idx)
+
+    max_run_index = max(all_run_indices) if all_run_indices else 1
 
     run_dir = responses_path.parent
     compare_dir = run_dir / "comparisons"
@@ -1235,23 +1597,38 @@ def run_compare(args: argparse.Namespace) -> int:
     for pair in pairs:
         version_a, version_b = pair[0], pair[1]
         for text_id in text_ids:
-            sample_id = f"cmp__{version_a}__{version_b}__{text_id}"
-            if sample_id in checkpoint_ids:
-                continue
-            row_a = by_key.get((version_a, text_id))
-            row_b = by_key.get((version_b, text_id))
-            if not row_a or not row_b:
-                continue
-            tasks.append({
-                "sample_id": sample_id,
-                "version_a": version_a,
-                "version_b": version_b,
-                "text_id": text_id,
-                "text": row_a.get("text", ""),
-                "formalization_a": row_a.get("formalization", ""),
-                "formalization_b": row_b.get("formalization", ""),
-                "reasoning_type": row_a.get("reasoning_type", ""),
-            })
+            shared_runs = sorted(
+                run_indices_by_vt.get((version_a, text_id), set())
+                & run_indices_by_vt.get((version_b, text_id), set())
+            )
+            for run_idx in shared_runs:
+                sample_id = (
+                    f"cmp__{version_a}__{version_b}__{text_id}__run{run_idx}"
+                    if max_run_index > 1
+                    else f"cmp__{version_a}__{version_b}__{text_id}"
+                )
+                if sample_id in checkpoint_ids:
+                    continue
+                row_a = by_key[(version_a, text_id, run_idx)]
+                row_b = by_key[(version_b, text_id, run_idx)]
+                tasks.append({
+                    "sample_id": sample_id,
+                    "run_index": run_idx,
+                    "version_a": version_a,
+                    "version_b": version_b,
+                    "text_id": text_id,
+                    "text": row_a.get("text", ""),
+                    "formalization_a": row_a.get("formalization", ""),
+                    "formalization_b": row_b.get("formalization", ""),
+                    "error_a": row_a.get("error", ""),
+                    "error_b": row_b.get("error", ""),
+                    "good_formalization_indicators": (
+                        row_a.get("good_formalization_indicators")
+                        or row_b.get("good_formalization_indicators")
+                        or ""
+                    ),
+                    "reasoning_type": row_a.get("reasoning_type", ""),
+                })
 
     total = len(tasks) + len(checkpoint_ids)
     completed = len(checkpoint_ids)
@@ -1284,7 +1661,7 @@ def run_compare(args: argparse.Namespace) -> int:
         f"Comparing: {len(tasks)} tasks "
         f"({total} total, {len(checkpoint_ids)} checkpointed, "
         f"across {len(pairs)} pairs, "
-        f"(parallelism={parallelism})",
+        f"parallelism={parallelism})",
         flush=True,
     )
 
@@ -1300,22 +1677,31 @@ def run_compare(args: argparse.Namespace) -> int:
             fa, fb = task["formalization_b"], task["formalization_a"]
             order = "swapped"
 
-        prompt = COMPARE_USER_TEMPLATE.replace(
+        prompt = templates["compare_user"].replace(
             "{text}", task["text"]
         ).replace(
             "{formalization_a}", fa
         ).replace(
             "{formalization_b}", fb
         )
+        if pass_indicators:
+            indicators = str(task.get("good_formalization_indicators") or "").strip()
+            if indicators:
+                prompt = (
+                    f"{prompt}\n\n"
+                    f"Reference indicators (for evaluation check): {indicators}"
+                )
 
         result: dict[str, Any] = {
             "sample_id": task["sample_id"],
+            "run_index": task["run_index"],
             "version_a": task["version_a"],
             "version_b": task["version_b"],
             "text_id": task["text_id"],
             "reasoning_type": task["reasoning_type"],
             "presentation_order": order,
             "judge_model": judge_model,
+            "rubric": rubric,
             "winner_raw": None,
             "winner_normalized": None,
             "score": None,
@@ -1324,12 +1710,28 @@ def run_compare(args: argparse.Namespace) -> int:
         }
 
         try:
+            err_parts: list[str] = []
+            if task.get("error_a"):
+                err_parts.append(f"{task['version_a']} error: {task['error_a']}")
+            elif not str(task.get("formalization_a", "")).strip():
+                err_parts.append(f"{task['version_a']} has empty formalization")
+            if task.get("error_b"):
+                err_parts.append(f"{task['version_b']} error: {task['error_b']}")
+            elif not str(task.get("formalization_b", "")).strip():
+                err_parts.append(f"{task['version_b']} has empty formalization")
+            if err_parts:
+                raise RuntimeError(
+                    "Cannot compare: missing/errored formalization ("
+                    + "; ".join(err_parts)
+                    + ")"
+                )
+
             if args.dry_run:
                 raw = json.dumps({"justification": "Dry run.", "winner": "tie"})
             else:
                 raw = run_claude(
                     prompt,
-                    system_prompt=COMPARE_SYSTEM_PROMPT,
+                    system_prompt=templates["compare_system"],
                     model=judge_model,
                     timeout=timeout,
                 )
@@ -1389,7 +1791,8 @@ def run_compare(args: argparse.Namespace) -> int:
                 print(
                     f"[compare {completed}/{total}] {status} "
                     f"{task['version_a']} vs {task['version_b']} "
-                    f"text={task['text_id']} winner={winner}{error_suffix}",
+                    f"text={task['text_id']} run={task['run_index']} "
+                    f"winner={winner}{error_suffix}",
                     flush=True,
                 )
                 emit_phase_progress(
@@ -1417,6 +1820,7 @@ def run_compare(args: argparse.Namespace) -> int:
         str(r.get("version_a", "")),
         str(r.get("version_b", "")),
         str(r.get("text_id", "")),
+        int(r.get("run_index") or 0),
     ))
     write_jsonl(final_path, all_comparisons)
 
@@ -1442,6 +1846,8 @@ def run_compare(args: argparse.Namespace) -> int:
         message="Compare complete",
     )
 
+    if error_count > 0 and args.fail_on_error:
+        return 2
     return 0
 
 
@@ -1532,7 +1938,14 @@ def run_aggregate(args: argparse.Namespace) -> int:
     try:
         grades_path = None
         grades_rel = None
-        grade_dirs = sorted((run_dir / "grades").iterdir()) if (run_dir / "grades").exists() else []
+        grade_dirs = (
+            sorted(
+                [d for d in (run_dir / "grades").iterdir() if d.is_dir()],
+                reverse=True,
+            )
+            if (run_dir / "grades").exists()
+            else []
+        )
         for gd in grade_dirs:
             candidate = gd / "grades.jsonl"
             if candidate.exists():
@@ -1547,9 +1960,14 @@ def run_aggregate(args: argparse.Namespace) -> int:
 
         compare_summary: dict[str, Any] = {}
         comparisons_rel = None
-        compare_dirs = sorted(
-            (run_dir / "comparisons").iterdir()
-        ) if (run_dir / "comparisons").exists() else []
+        compare_dirs = (
+            sorted(
+                [d for d in (run_dir / "comparisons").iterdir() if d.is_dir()],
+                reverse=True,
+            )
+            if (run_dir / "comparisons").exists()
+            else []
+        )
         for cd in compare_dirs:
             candidate = cd / "comparisons.jsonl"
             if candidate.exists():
@@ -1561,26 +1979,43 @@ def run_aggregate(args: argparse.Namespace) -> int:
         ablation_impact: list[dict[str, Any]] = []
         if compare_summary.get("pair_summaries"):
             for pair in compare_summary["pair_summaries"]:
+                va = pair.get("version_a", "")
                 vb = pair.get("version_b", "")
-                ablation_match = re.match(r"^v\d+_no_(.+)$", vb)
-                if ablation_match:
-                    section = ablation_match.group(1)
-                    ablation_impact.append({
-                        "section": section,
-                        "version_a": pair["version_a"],
-                        "version_b": pair["version_b"],
-                        "a_wins": pair["a_wins"],
-                        "b_wins": pair["b_wins"],
-                        "ties": pair["ties"],
-                        "total": pair["total"],
-                        "avg_score": pair["avg_score"],
-                        "net_impact": pair["a_wins"] - pair["b_wins"],
-                        "impact_label": (
-                            "section helps" if pair["a_wins"] > pair["b_wins"]
-                            else "section hurts" if pair["b_wins"] > pair["a_wins"]
-                            else "no net effect"
-                        ),
-                    })
+                match_a = re.match(r"^v\d+_no_(.+)$", va)
+                match_b = re.match(r"^v\d+_no_(.+)$", vb)
+                if match_b and not match_a:
+                    section = match_b.group(1)
+                    full_v, abl_v = va, vb
+                    full_wins, abl_wins = pair["a_wins"], pair["b_wins"]
+                    avg_score = pair["avg_score"]
+                elif match_a and not match_b:
+                    section = match_a.group(1)
+                    full_v, abl_v = vb, va
+                    full_wins, abl_wins = pair["b_wins"], pair["a_wins"]
+                    avg_score = (
+                        round(-pair["avg_score"], 4)
+                        if pair["avg_score"] is not None
+                        else None
+                    )
+                else:
+                    continue
+
+                ablation_impact.append({
+                    "section": section,
+                    "version_a": full_v,
+                    "version_b": abl_v,
+                    "a_wins": full_wins,
+                    "b_wins": abl_wins,
+                    "ties": pair["ties"],
+                    "total": pair["total"],
+                    "avg_score": avg_score,
+                    "net_impact": full_wins - abl_wins,
+                    "impact_label": (
+                        "section helps" if full_wins > abl_wins
+                        else "section hurts" if abl_wins > full_wins
+                        else "no net effect"
+                    ),
+                })
 
         per_type: dict[str, dict[str, float]] = {}
         for entry in grade_summary.get("leaderboard", []):
@@ -1618,8 +2053,9 @@ def run_aggregate(args: argparse.Namespace) -> int:
         if ablation_impact:
             print("\nAblation Impact:")
             for ai in sorted(ablation_impact, key=lambda x: x.get("net_impact", 0), reverse=True):
+                label = f"{ai['version_a']} - {ai['section']}"
                 print(
-                    f"  {ai['section']:30s}  "
+                    f"  {label:40s}  "
                     f"net={ai['net_impact']:+d}  "
                     f"(full wins {ai['a_wins']}, ablated wins {ai['b_wins']}, "
                     f"ties {ai['ties']})  → {ai['impact_label']}",
@@ -1749,6 +2185,12 @@ def parse_args() -> argparse.Namespace:
                          help="Additional corpus file(s) to merge, comma-separated.")
     collect.add_argument("--limit", type=int, default=0,
                          help="Max texts per reasoning type (0 = all). Useful for smoke tests.")
+    collect.add_argument(
+        "--raw-prompt",
+        action="store_true",
+        default=False,
+        help="Send text_entry['text'] directly without prepending 'Formalize the following text:'.",
+    )
     collect.add_argument("--dry-run", action="store_true")
     collect.add_argument("--resume", action="store_true")
     collect.add_argument("--fail-on-error", action="store_true", default=True)
@@ -1770,6 +2212,18 @@ def parse_args() -> argparse.Namespace:
                        help="Path to formalizations.jsonl from a collect run.")
     grade.add_argument("--judge-model", default="")
     grade.add_argument("--grade-id", default="")
+    grade.add_argument(
+        "--rubric",
+        choices=["socratic", "v4_b5", "bullshit", "logic_book"],
+        default="socratic",
+        help="Evaluation rubric preset (default: socratic).",
+    )
+    grade.add_argument(
+        "--pass-indicators",
+        action="store_true",
+        default=False,
+        help="Include good_formalization_indicators as reference check in judge prompt.",
+    )
     grade.add_argument("--dry-run", action="store_true")
     grade.add_argument("--resume", action="store_true")
     grade.add_argument("--fail-on-error", action="store_true", default=True)
@@ -1795,6 +2249,18 @@ def parse_args() -> argparse.Namespace:
     compare.add_argument("--compare-id", default="")
     compare.add_argument("--parallelism", type=int, default=0,
                          help="Max concurrent compare tasks (default from config).")
+    compare.add_argument(
+        "--rubric",
+        choices=["socratic", "v4_b5", "bullshit", "logic_book"],
+        default="socratic",
+        help="Comparison rubric preset (default: socratic).",
+    )
+    compare.add_argument(
+        "--pass-indicators",
+        action="store_true",
+        default=False,
+        help="Include good_formalization_indicators as reference check in compare prompt.",
+    )
     compare.add_argument("--dry-run", action="store_true")
     compare.add_argument("--fail-on-error", action="store_true", default=True)
     compare.add_argument("--no-fail-on-error", dest="fail_on_error",

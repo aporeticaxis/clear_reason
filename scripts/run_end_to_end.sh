@@ -60,10 +60,20 @@ if [[ ! -f "${CONFIG_PATH}" ]]; then
   exit 1
 fi
 
-# Verify claude CLI is available
-if ! command -v claude &>/dev/null; then
-  echo "claude CLI not found. Install Claude Code first." >&2
+# Verify claude CLI is available (unless dry-run)
+if [[ "${DRY_RUN}" -eq 0 ]] && ! command -v claude &>/dev/null; then
+  echo "claude CLI not found. Install Claude Code first (or use --dry-run)." >&2
   exit 1
+fi
+
+if [[ "${COLLECT_ONLY}" -eq 1 && "${GRADE_ONLY}" -eq 1 ]]; then
+  echo "Error: --collect-only and --grade-only cannot be used together." >&2
+  exit 2
+fi
+
+if [[ "${GRADE_ONLY}" -eq 1 && -z "${RUN_ID}" ]]; then
+  echo "Error: --grade-only requires --run-id <id>." >&2
+  exit 2
 fi
 
 if [[ -z "${RUN_ID}" ]]; then
@@ -113,6 +123,12 @@ echo "==> Phase 2: Grade (Socratic evaluation)"
 python3 scripts/clear_reason_eval.py grade \
   "${COMMON_FLAGS[@]}" \
   --responses-file "${RESPONSES_FILE}"
+
+if [[ "${GRADE_ONLY}" -eq 1 ]]; then
+  echo ""
+  echo "Grade-only complete. Run ID: ${RUN_ID}"
+  exit 0
+fi
 
 # --- Phase 3: Compare ---
 echo ""

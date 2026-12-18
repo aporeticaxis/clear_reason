@@ -14,7 +14,7 @@ Empirical evaluation of Clear Reason formalization quality across prompt version
 
 - 39 texts
 - 13 reasoning types
-- 3 difficulties per type (simple, complex, edge)
+- 3 difficulties per type (simple, complex, edge_case)
 
 ### Logic Book corpus (`test_corpus_logic_book.json`)
 
@@ -40,17 +40,20 @@ Defined in `prompt_versions.json`; system prompts live in `prompts/`.
 - `no_prompt` — baseline, no system prompt
 - `v1_core` — `prompts/v1_core.md`
 - `v10_2025` — `prompts/v10_2025_original.md`
-- `v3_2026` — `prompts/v3_2026.md`, plus `v3_no_*` section ablations
-- `v4_2026` — `prompts/v4_2026.md`, plus `v4_no_*` section ablations
+- `v3_2026` — `prompts/v3_2026.md` (with `prompts/logic_rules.md`), plus `v3_no_*` section ablations
+- `v4_2026` — `prompts/v4_2026.md` (with `prompts/v4/logic_rules.md`, keeping `prompts/logic_rules.md` frozen for `v10_2025` and `v3_*`), plus `v4_no_*` section ablations
 
 v4 adds scoped walks (inhabit a reading, walk its strongest rival, discharge
 to conditional conclusions), branch-indexed verdicts, a Fork Ledger, and the
 `[IMPLICIT - TEXT]` / `[IMPLICIT - CR]` split. See
 [`docs/v4_changelog.md`](docs/v4_changelog.md) for the full changelog from v3,
-including deployment guidance and the CR bench additions (B1–B5); B2
-(tiebreaker ablation) is the `v4_no_default_determination` variant. The
-changelog is deliberately not a knowledge file for any version. `v3_2026`
-remains the default reference version until v4 replaces it.
+including deployment guidance and the CR bench additions (B1–B5). For B2
+(tiebreaker ablation), `v4_no_default_determination` implements the single-section
+prompt ablation, whereas B2's proposed multi-model ordering-intervention protocol
+(scoring first-walk choice, preservation list, Tiebreaker 2 use after an actual T1
+tie, and warranted indeterminacy separately from final preference) is specified
+in the changelog. The changelog is deliberately not a knowledge file for any
+version. `v3_2026` remains the default reference version until v4 replaces it.
 
 Ablation variants remove one section of the prompt via `scripts/ablate.py`
 (`python3 scripts/ablate.py --list`). The `aggregate` phase reports ablation
@@ -58,7 +61,7 @@ impact for any `vN_no_<section>` version compared against its full version.
 
 ## Requirements
 
-- `python3`
+- `python3` (3.11+, required for `datetime.UTC`)
 - `claude` CLI installed and authenticated
 
 All model calls use `claude -p` (subscription-backed CLI usage, no API key required by this pipeline).
@@ -118,10 +121,16 @@ python3 scripts/clear_reason_eval.py aggregate --run-dir runs/lb_smoke
 
 ```bash
 python3 scripts/clear_reason_eval.py collect \
+  --run-id bs_smoke \
   --corpus test_corpus_bullshit.json \
   --version-filter "v3_2026,no_prompt" \
   --type-filter "cross_domain_concept_stitching" \
   --limit 3
+python3 scripts/clear_reason_eval.py grade \
+  --responses-file runs/bs_smoke/formalizations.jsonl
+python3 scripts/clear_reason_eval.py compare \
+  --responses-file runs/bs_smoke/formalizations.jsonl
+python3 scripts/clear_reason_eval.py aggregate --run-dir runs/bs_smoke
 ```
 
 ### Direct subcommands with progress output
@@ -153,6 +162,48 @@ What it adds beyond coarse grade averages:
 Convenience wrapper:
 - `scripts/eval_prompt_vs_ref.sh` runs collect/grade/compare/aggregate and then stratification in one command.
 
+## Judge Rubrics, EpistemicEvolution, and Tests
+
+### Judge rubrics (`--rubric`)
+
+`grade` and `compare` accept an optional `--rubric` flag (default: `socratic`):
+
+- `socratic` (default) — Socratic Test interrogability criterion
+- `v4_b5` — v4 second-level contrast rubric (B5)
+- `bullshit` — nonsense/concept-stitching surfacing criterion
+- `logic_book` — textbook formalization fidelity criterion
+
+```bash
+python3 scripts/clear_reason_eval.py grade \
+  --responses-file runs/bs_smoke/formalizations.jsonl \
+  --rubric bullshit
+python3 scripts/clear_reason_eval.py compare \
+  --responses-file runs/my_run/formalizations.jsonl \
+  --rubric v4_b5
+```
+
+### EpistemicEvolution (`scripts/epistemic_evolve_cr.py`)
+
+Modular `SkillDeck` & `SpecEval` optimization harness (`EpistemicEvolution` v0.15.0) with five CLI subcommands:
+
+- `export-deck` — export Clear Reason v4's validated 14-card behavioral `SkillDeck` JSON
+- `critic` — run fresh-context `EmpiricalCritique` (+ optional repair) over a prompt or deck
+- `shards` — fit an `AdaptiveShardSplitter` over corpus items or `grades.jsonl` outcomes
+- `ablate` — run `ablate_skill_deck` (and optional `prune_skill_deck`) over the behavioral deck
+- `evolve` — run `SkillEvolutionAdapter` + `SpecEval` + `EpistemicEvolution` (`--dry-run` supported)
+
+```bash
+python3 scripts/epistemic_evolve_cr.py --help
+```
+
+### Unit tests
+
+Run the regression test suite (`tests/test_clear_reason_suite.py`):
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 ## Dashboard
 
 Serve the repo root and open the Clear Reason viewer:
@@ -171,7 +222,7 @@ http://localhost:8000/viewer/progress.html?run=<run_id>
 Behavior:
 - Without `?run=...`: dashboard shows a guidance empty state.
 - With `?run=<run_id>`: dashboard loads run artifacts from `runs/<run_id>/`.
-- Pairwise detail can expand to show side-by-side formalizations (joined from `formalizations.jsonl` by `version_id` + `text_id`).
+- Pairwise detail can expand to show side-by-side formalizations (joined from `formalizations.jsonl` by `version_id` + `text_id` + `run_index`, with legacy fallback to `version_id` + `text_id`).
 - Stratified outputs (`runs/<run_id>/stratified/*`) are currently CLI/file artifacts and are not yet rendered in the dashboard UI.
 
 Comparative graph panel includes:
@@ -192,10 +243,13 @@ Cross-benchmark caveat:
 - Avoid absolute raw-score comparisons across different benchmark families (for example naturalistic vs logic-book vs bullshit-detection) because score scales and task distributions differ.
 
 Expected run artifacts:
+- `runs/<run_id>/formalizations.jsonl`
 - `runs/<run_id>/collect_meta.json`
+- `runs/<run_id>/collect_stats.json`
 - `runs/<run_id>/run_manifest.json`
-- `runs/<run_id>/progress.json`
+- `runs/<run_id>/progress.json` (written when `--progress-file` is passed)
 - `runs/<run_id>/aggregate/aggregate_summary.json`
+- `runs/<run_id>/aggregate/leaderboard.csv`
 - `runs/<run_id>/grades/<timestamp>_.../grades.jsonl`
 - `runs/<run_id>/comparisons/<timestamp>/comparisons.jsonl`
 - `runs/<run_id>/stratified/stratified_summary.json` (if `scripts/stratify_run.py` was run)
@@ -210,12 +264,19 @@ test_corpus.json
 test_corpus_logic_book.json
 test_corpus_bullshit.json
 prompts/
+prompts/v4/logic_rules.md
 docs/v4_changelog.md
 scripts/clear_reason_eval.py
 scripts/ablate.py
 scripts/export_console_csv.py
+scripts/stratify_run.py
+scripts/epistemic_evolve_cr.py
 scripts/run_end_to_end.sh
+scripts/eval_prompt_vs_ref.sh
+scripts/cleanup_generated_outputs.sh
+tests/test_clear_reason_suite.py
 viewer/clear_reason.html
+viewer/progress.html
 index.html
 ```
 
